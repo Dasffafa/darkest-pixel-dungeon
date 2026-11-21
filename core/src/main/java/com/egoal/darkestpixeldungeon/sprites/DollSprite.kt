@@ -125,7 +125,7 @@ class DollSprite : CharSprite() {
         currentFrameIndex = index
         if (head.visible) head.col(index)
         armor.col(index)
-        if (helmet.visible) helmet.col(index)
+        if (helmet.visible) helmet.col(helmet.resolveCol(currentHelmetRow, index))
         weapon.syncFrame(animationId(), curFrame)
     }
 
@@ -338,7 +338,37 @@ class DollSprite : CharSprite() {
 
     class Armor : Component(Assets.HERO_ARMOR) {}
 
-    class HelmetLayer : Component(Assets.HERO_HELMET) {}
+    class HelmetLayer : Component(Assets.HERO_HELMET) {
+        private val frameHasContent = HashMap<Long, Boolean>()
+
+        /** Falls back to column 0 when a helmet row only provides a single static frame. */
+        fun resolveCol(row: Int, index: Int): Int {
+            if (row < 0 || index <= 0) return 0
+            return if (hasPixels(row, index)) index else 0
+        }
+
+        private fun hasPixels(row: Int, col: Int): Boolean {
+            val key = (row.toLong() shl 32) or (col.toLong() and 0xFFFFFFFFL)
+            frameHasContent[key]?.let { return it }
+
+            val bmp = texture?.bitmap ?: return false
+            val x0 = col * FRAME_WIDTH
+            val y0 = row * FRAME_HEIGHT
+            var nonEmpty = false
+            if (x0 >= 0 && y0 >= 0 && x0 + FRAME_WIDTH <= bmp.width && y0 + FRAME_HEIGHT <= bmp.height) {
+                outer@ for (y in y0 until y0 + FRAME_HEIGHT) {
+                    for (x in x0 until x0 + FRAME_WIDTH) {
+                        if ((bmp.getPixel(x, y) and 0xFF) != 0) {
+                            nonEmpty = true
+                            break@outer
+                        }
+                    }
+                }
+            }
+            frameHasContent[key] = nonEmpty
+            return nonEmpty
+        }
+    }
 
     data class CustomWeaponAnim(
             val frames: IntArray,
