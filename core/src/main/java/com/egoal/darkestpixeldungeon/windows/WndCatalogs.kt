@@ -43,24 +43,10 @@ import com.watabou.utils.Signal
 import java.util.ArrayList
 import kotlin.math.floor
 
-class WndCatalogs(private val inRun: Boolean = false) : WndTabbed() {
+class WndCatalogs(private val inRun: Boolean = false) : WndPagedTabbed() {
 
     private val btnTitle: RedButton
 
-    /** the tabs are paged: one full page of them is shown at a time, between two arrows */
-    private var page = 0
-
-    private lateinit var arrowLeft: ArrowButton
-    private lateinit var arrowRight: ArrowButton
-
-    private val scrollListener = Signal.Listener<ScrollEvent> { event ->
-        if (isActive() && overStrip(event.pos.x, event.pos.y)) {
-            turnPage(if (event.amount < 0) 1 else -1)
-            true
-        } else {
-            false
-        }
-    }
     /** the sub-page buttons of every tab that has sub-pages, by tab index */
     private val sectionButtons = HashMap<Int, List<RedButton>>()
 
@@ -103,26 +89,6 @@ class WndCatalogs(private val inRun: Boolean = false) : WndTabbed() {
 
         val wndWidth = if (DarkestPixelDungeon.landscape()) WIDTH_L else WIDTH_P
         resize(wndWidth, HEIGHT)
-
-        // the strip is paged, so an arrow sits at either end of it
-        arrowLeft = object : ArrowButton(Image().apply {
-            flipHorizontal = true
-            copy(Icons.get(Icons.ARROW_RIGHT))
-        }) {
-            override fun onClick() {
-                turnPage(-1)
-            }
-        }
-        add(arrowLeft)
-
-        arrowRight = object : ArrowButton(Icons.get(Icons.ARROW_RIGHT)) {
-            override fun onClick() {
-                turnPage(1)
-            }
-        }
-        add(arrowRight)
-
-        ScrollEvent.addScrollListener(scrollListener)
 
         btnTitle = RedButton(titleText(), 9)
         btnTitle.textColor(Window.TITLE_COLOR)
@@ -193,10 +159,8 @@ class WndCatalogs(private val inRun: Boolean = false) : WndTabbed() {
             add(tab)
         }
 
-        page = pageOf(CurrentTab)
-        layoutTabs()
-
         select(CurrentTab)
+        focusPageOf(tabs[CurrentTab])
     }
 
     private fun titleText(): String = M.L(WndCatalogs::class.java, TABS[CurrentTab])
@@ -223,128 +187,6 @@ class WndCatalogs(private val inRun: Boolean = false) : WndTabbed() {
         }
 
         return icon
-    }
-
-    override fun layoutTabs() {
-        if (tabs.isEmpty() || !::arrowLeft.isInitialized) return
-
-        // the row spans the whole bottom of the frame; the arrows sit just
-        // outside it, on the row's own line, so no tab width is spent on them
-        val left = -chrome.marginLeft().toFloat()
-        val strip = stripWidth()
-        val stripHeight = tabHeight().toFloat()
-
-        val pages = pageCount()
-        page = page.coerceIn(0, pages - 1)
-
-        arrowLeft.setRect(left - ARROW_WIDTH, height.toFloat(), ARROW_WIDTH, stripHeight)
-        arrowRight.setRect(left + strip, height.toFloat(), ARROW_WIDTH, stripHeight)
-        arrowLeft.dimmed(page == 0)
-        arrowRight.dimmed(page >= pages - 1)
-
-        // the page slides: the last page keeps a full row by shifting back
-        // over the tabs the page before it already showed, never a stub
-        val perPage = tabPageSize()
-        val first = pageStart(page)
-        val count = minOf(perPage, tabs.size - first)
-        val tabWidth = floor(strip / perPage)
-        val rowLeft = left + floor((strip - tabWidth * count) / 2f)
-
-        for ((i, tab) in tabs.withIndex()) {
-            val onPage = i >= first && i < first + count
-            tab.visible = onPage
-            if (onPage) {
-                tab.setSize(tabWidth, stripHeight)
-                tab.setPos(rowLeft + (i - first) * tabWidth, height.toFloat())
-            }
-        }
-    }
-
-    /** the width the tab strip spans: the whole bottom of the frame */
-    private fun stripWidth(): Float = (width + chrome.marginHor()).toFloat()
-
-    /** how many tabs a page holds: as many as fit at [MIN_TAB_WIDTH] */
-    private fun tabPageSize(): Int {
-        if (tabs.isEmpty()) return 1
-
-        val fit = maxOf(1, floor(stripWidth() / MIN_TAB_WIDTH).toInt())
-        return minOf(tabs.size, fit)
-    }
-
-    private fun pageCount(): Int = (tabs.size + tabPageSize() - 1) / tabPageSize()
-
-    /** the first tab of a page: the last page slides back to stay full */
-    private fun pageStart(p: Int): Int {
-        val perPage = tabPageSize()
-        return minOf(p * perPage, tabs.size - perPage).coerceAtLeast(0)
-    }
-
-    /** the page a tab is on */
-    private fun pageOf(tab: Int): Int = (tab / tabPageSize()).coerceIn(0, pageCount() - 1)
-
-    private fun turnPage(delta: Int) {
-        val next = (page + delta).coerceIn(0, pageCount() - 1)
-        if (next == page) return
-
-        page = next
-        layoutTabs()
-    }
-
-    private fun overStrip(x: Float, y: Float): Boolean {
-        val camera = camera() ?: return false
-        val p = camera.screenToCamera(x.toInt(), y.toInt())
-
-        return p.x >= -chrome.marginLeft() && p.x < width + chrome.marginRight() &&
-                p.y >= height && p.y < height + tabHeight()
-    }
-
-    override fun resize(w: Int, h: Int) {
-        super.resize(w, h)
-
-        // The arrows sit outside the frame, past the camera's own scissor, so
-        // the camera is widened by an arrow on either side to take them in. Its
-        // scroll shifts with it, which keeps the window itself where it was.
-        camera?.let { cam ->
-            cam.scroll.x = -chrome.marginLeft().toFloat() - ARROW_WIDTH
-            cam.resize(cam.width + (ARROW_WIDTH * 2).toInt(), cam.height)
-            cam.x = ((Game.width - cam.screenWidth()) / 2f).toInt()
-            shadow.boxRect(cam.x / cam.zoom + ARROW_WIDTH, cam.y / cam.zoom,
-                    chrome.width(), chrome.height())
-        }
-
-        // resize re-adds the tabs, so they are paged again here
-        if (tabs.isNotEmpty()) layoutTabs()
-    }
-
-    override fun destroy() {
-        ScrollEvent.removeScrollListener(scrollListener)
-
-        super.destroy()
-    }
-
-    /** an arrow at one end of the strip; with no further page it dims instead of vanishing */
-    private open class ArrowButton(private val arrow: Image) : IconButton(arrow) {
-
-        private var dim = false
-
-        fun dimmed(value: Boolean) {
-            dim = value
-            applyDim()
-        }
-
-        override fun onTouchDown() {
-            // a dead arrow neither flashes nor clicks
-            if (!dim) super.onTouchDown()
-        }
-
-        override fun onTouchUp() {
-            super.onTouchUp()
-            applyDim()
-        }
-
-        private fun applyDim() {
-            arrow.am = if (dim) ARROW_DIM else 1f
-        }
     }
 
     private fun selectSection(index: Int) {
