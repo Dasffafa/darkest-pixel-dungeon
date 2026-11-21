@@ -25,7 +25,7 @@ class WandOfAbel : DamageWand(isMissile = true) {
     init {
         image = ItemSpriteSheet.WAND_SWAP
 
-        collisionProperties = Ballistica.STOP_TARGET or Ballistica.STOP_TERRAIN
+        collisionProperties = Ballistica.PROJECTILE
     }
 
     override fun min(lvl: Int): Int = 3 + lvl

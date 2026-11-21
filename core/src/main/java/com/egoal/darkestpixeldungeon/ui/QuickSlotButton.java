@@ -74,6 +74,7 @@ public class QuickSlotButton extends Button implements WndBag.Listener {
     instance = new QuickSlotButton[NUM_BUTTONS];
 
     lastTarget = null;
+    targeting = false;
     targetingSlot = -1;
     targetCell = -1;
     targetingItem = null;
@@ -176,6 +177,7 @@ public class QuickSlotButton extends Button implements WndBag.Listener {
         useItem();
         return;
       }
+      if (targetCell < 0) return;
       fireAtTarget(item);
     } else {
       if (item.getUsesTargeting()) useTargeting(item);
@@ -255,7 +257,7 @@ public class QuickSlotButton extends Button implements WndBag.Listener {
     if (targeting) {
       crossB.x = x + (width - crossB.width) / 2;
       crossB.y = y + (height - crossB.height) / 2;
-      crossB.visible = true;
+      crossB.visible = targetCell >= 0;
     }
   }
 
@@ -275,15 +277,17 @@ public class QuickSlotButton extends Button implements WndBag.Listener {
     targetingSlot = slotNum;
     targetingItem = item;
     // Lock onto the enemy the hero most recently attacked or targeted, as long
-    // as it is still a live, visible enemy the item can aim at. Only when there
-    // is no such target does targeting fall back to manual cell selection.
+    // as it is still a live, visible enemy the item can aim at. When there is
+    // no such target, leave targetCell unset (-1) so accidental double-taps
+    // never fire at the hero's own tile while keyboard controls remain active.
     if (isValidTarget(lastTarget, item)) {
       targetCell = lastTarget.getPos();
       showTarget(lastTarget);
     } else {
       lastTarget = null;
-      targetCell = Dungeon.INSTANCE.getHero().getPos();
-      showTargetCell(targetCell);
+      targetCell = -1;
+      crossM.remove();
+      HealthIndicator.instance.target(null);
     }
   }
 
@@ -313,8 +317,9 @@ public class QuickSlotButton extends Button implements WndBag.Listener {
     if (!targeting || targetingItem == null) return;
     int width = Dungeon.INSTANCE.getLevel().width();
     int height = Dungeon.INSTANCE.getLevel().height();
-    int x = targetCell % width + dx;
-    int y = targetCell / width + dy;
+    int baseCell = targetCell >= 0 ? targetCell : Dungeon.INSTANCE.getHero().getPos();
+    int x = baseCell % width + dx;
+    int y = baseCell / width + dy;
     if (x >= 0 && x < width && y >= 0 && y < height) {
       lastTarget = null;
       targetCell = x + y * width;
@@ -343,6 +348,9 @@ public class QuickSlotButton extends Button implements WndBag.Listener {
     } else {
       crossM.point(DungeonTilemap.tileToWorld(target.getPos()));
     }
+    if (targetingSlot >= 0 && crossB != null) {
+      crossB.visible = true;
+    }
     HealthIndicator.instance.target(target);
   }
 
@@ -352,6 +360,9 @@ public class QuickSlotButton extends Button implements WndBag.Listener {
       Dungeon.INSTANCE.getHero().getSprite().parent.add(crossM);
     }
     crossM.point(DungeonTilemap.tileToWorld(cell));
+    if (targetingSlot >= 0 && crossB != null) {
+      crossB.visible = true;
+    }
     HealthIndicator.instance.target(null);
   }
 
@@ -364,6 +375,7 @@ public class QuickSlotButton extends Button implements WndBag.Listener {
   }
 
   private static void fireAtTarget(Item item) {
+    if (targetCell < 0 && lastTarget == null) return;
     int cell = targetCell;
     if (lastTarget != null) {
       int aimed = autoAim(lastTarget, item);
