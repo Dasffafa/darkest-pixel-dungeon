@@ -20,24 +20,27 @@
  */
 package com.egoal.darkestpixeldungeon.items.wands
 
-import com.watabou.noosa.Game
+import com.egoal.darkestpixeldungeon.Assets
+import com.egoal.darkestpixeldungeon.Dungeon
+import com.egoal.darkestpixeldungeon.DungeonTilemap
+import com.egoal.darkestpixeldungeon.actors.Actor
 import com.egoal.darkestpixeldungeon.actors.Char
 import com.egoal.darkestpixeldungeon.actors.Damage
+import com.egoal.darkestpixeldungeon.effects.Beam
 import com.egoal.darkestpixeldungeon.effects.CellEmitter
-import com.egoal.darkestpixeldungeon.effects.Lightning
+import com.egoal.darkestpixeldungeon.effects.particles.SparkParticle
 import com.egoal.darkestpixeldungeon.items.weapon.enchantments.Shocking
+import com.egoal.darkestpixeldungeon.items.weapon.melee.MagesStaff
 import com.egoal.darkestpixeldungeon.levels.Level
 import com.egoal.darkestpixeldungeon.levels.traps.LightningTrap
 import com.egoal.darkestpixeldungeon.mechanics.Ballistica
-import com.egoal.darkestpixeldungeon.Dungeon
-import com.egoal.darkestpixeldungeon.actors.Actor
-import com.egoal.darkestpixeldungeon.effects.particles.SparkParticle
-import com.egoal.darkestpixeldungeon.items.weapon.melee.MagesStaff
 import com.egoal.darkestpixeldungeon.messages.Messages
 import com.egoal.darkestpixeldungeon.sprites.ItemSpriteSheet
 import com.egoal.darkestpixeldungeon.utils.BArray
 import com.egoal.darkestpixeldungeon.utils.GLog
 import com.watabou.noosa.Camera
+import com.watabou.noosa.Game
+import com.watabou.noosa.audio.Sample
 import com.watabou.utils.Callback
 import com.watabou.utils.PathFinder
 import com.watabou.utils.Random
@@ -48,7 +51,7 @@ class WandOfLightning : DamageWand(isMissile = false) {
 
     private val affected = ArrayList<Char>()
 
-    internal var arcs = ArrayList<Lightning.Arc>()
+    private val arcs = ArrayList<Pair<Int, Int>>()
 
     init {
         image = ItemSpriteSheet.WAND_LIGHTNING
@@ -109,7 +112,7 @@ class WandOfLightning : DamageWand(isMissile = false) {
                 //the hero is only zapped if they are adjacent
                     continue
                 else if (n != null && !affected.contains(n)) {
-                    arcs.add(Lightning.Arc(ch.pos, n.pos))
+                    arcs.add(ch.pos to n.pos)
                     arc(n)
                 }
             }
@@ -120,7 +123,7 @@ class WandOfLightning : DamageWand(isMissile = false) {
 
         affected.clear()
         arcs.clear()
-        arcs.add(Lightning.Arc(bolt.sourcePos, bolt.collisionPos))
+        arcs.add(bolt.sourcePos to bolt.collisionPos)
 
         val cell = bolt.collisionPos
 
@@ -132,7 +135,15 @@ class WandOfLightning : DamageWand(isMissile = false) {
         }
 
         //don't want to wait for the effect before processing damage.
-        curUser.sprite.parent?.add(Lightning(arcs, null))
+        Sample.INSTANCE.play(Assets.SND_LIGHTNING)
+        val parent = curUser.sprite.parent
+        if (parent != null) {
+            for ((from, to) in arcs) {
+                parent.add(Beam.LightningRay(
+                        DungeonTilemap.tileCenterToWorld(from),
+                        DungeonTilemap.tileCenterToWorld(to)))
+            }
+        }
         callback.call()
     }
 

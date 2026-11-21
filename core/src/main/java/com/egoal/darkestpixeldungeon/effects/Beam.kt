@@ -37,8 +37,11 @@ open class Beam private constructor(
         val midColor: Int,
         val coreColor: Int,
         val baseWidth: Float,
-        val jitterAmp: Float,
-        val lightColor: Int
+        val lightColor: Int,
+        val jitterAmp: Float = 0f,
+        val sound: String? = Assets.SND_RAY,
+        val outerAlpha: Float = 0.78f,
+        val midAlpha: Float = 0.96f
     )
 
     private var timeLeft = duration
@@ -52,12 +55,22 @@ open class Beam private constructor(
     private val perpY: Float
     private val length: Float
 
+    private val isJagged = style.jitterAmp > 0f
     private val segments: Int
     private val jitterOffsets: FloatArray
 
+    private val minX: Float
+    private val minY: Float
+    private val maxX: Float
+    private val maxY: Float
+
     private val vertices: FloatBuffer
     private val indices: ShortBuffer
-    private val texture: SmartTexture = TextureCache.createSolid(0xFFFFFFFF.toInt())
+    private val texture: SmartTexture = if (isJagged) {
+        TextureCache.createSolid(0xFFFFFFFF.toInt())
+    } else {
+        TextureCache.createRadialGlow(32)
+    }
 
     init {
         val dx = end.x - start.x
@@ -68,9 +81,9 @@ open class Beam private constructor(
         perpX = -dirY
         perpY = dirX
 
-        segments = max(6, min(36, ceil(length / 8f).toInt()))
-        jitterOffsets = FloatArray(segments + 1)
-        regenerateJitter()
+        segments = if (isJagged) max(6, min(36, ceil(length / 8f).toInt())) else 3
+        jitterOffsets = if (isJagged) FloatArray(segments + 1) else FloatArray(0)
+        if (isJagged) regenerateJitter()
 
         val vertexCount = (segments + 1) * 2
         vertices = ByteBuffer.allocateDirect(vertexCount * 4 * (java.lang.Float.SIZE / 8))
@@ -96,16 +109,23 @@ open class Beam private constructor(
         }
         indices.position(0)
 
-        Sample.INSTANCE.play(Assets.SND_RAY)
+        val widthScale = if (isJagged) JAGGED_OUTER_WIDTH_SCALE else HALO_WIDTH_SCALE
+        val margin = style.baseWidth * widthScale + style.jitterAmp
+        minX = min(start.x, end.x) - margin
+        minY = min(start.y, end.y) - margin
+        maxX = max(start.x, end.x) + margin
+        maxY = max(start.y, end.y) + margin
+
+        style.sound?.let { Sample.INSTANCE.play(it) }
         emitTransientLights()
     }
 
     private fun emitTransientLights() {
         val level = Dungeon.level
-        val samples = if (length > DungeonTilemap.SIZE * 3f) 3 else 2
-        val lightDur = max(0.18f, duration * 0.6f)
+        val samples = max(2, min(8, ceil(length / (DungeonTilemap.SIZE * 2.5f)).toInt() + 1))
+        val lightDur = max(0.25f, duration * 0.9f)
         for (i in 0 until samples) {
-            val t = if (samples == 1) 0.5f else i.toFloat() / (samples - 1)
+            val t = i.toFloat() / (samples - 1)
             val wx = startPt.x + (endPt.x - startPt.x) * t
             val wy = startPt.y + (endPt.y - startPt.y) * t
             val tileX = (wx / DungeonTilemap.SIZE).toInt()
@@ -115,8 +135,8 @@ open class Beam private constructor(
                     LightSource.fromColor(
                         cell = tileX + tileY * level.width(),
                         rgb = style.lightColor,
-                        radius = 3.2f,
-                        intensity = 0.85f,
+                        radius = 4.0f,
+                        intensity = 1.15f,
                         duration = lightDur
                     )
                 )
@@ -137,16 +157,26 @@ open class Beam private constructor(
     override fun update() {
         super.update()
 
-        jitterTimer += Game.elapsed
-        if (jitterTimer >= JITTER_INTERVAL) {
-            jitterTimer -= JITTER_INTERVAL
-            regenerateJitter()
+        if (isJagged) {
+            jitterTimer += Game.elapsed
+            if (jitterTimer >= JITTER_INTERVAL) {
+                jitterTimer -= JITTER_INTERVAL
+                regenerateJitter()
+            }
         }
 
         timeLeft -= Game.elapsed
         if (timeLeft <= 0f) {
             killAndErase()
         }
+    }
+
+    override fun isVisible(): Boolean {
+        val c = camera()
+        if (c == null || !visible) return false
+
+        return maxX >= c.scroll.x && minX <= c.scroll.x + c.width &&
+                maxY >= c.scroll.y && minY <= c.scroll.y + c.height
     }
 
     override fun draw() {
@@ -157,7 +187,7 @@ open class Beam private constructor(
         val script = NoosaScript.get()
         texture.bind()
         script.uModel.valueM4(matrix)
-        script.camera(camera)
+        script.camera(camera())
 
         // Separate blending prevents alpha saturation/graying when multiple additive layers overlap
         Gdx.gl.glBlendFuncSeparate(
@@ -165,14 +195,50 @@ open class Beam private constructor(
             GL20.GL_ONE, GL20.GL_ONE_MINUS_SRC_ALPHA
         )
 
-        drawStrokeLayer(script, style.outerColor, 0.30f * progress, style.baseWidth * 2.6f * progress)
-        drawStrokeLayer(script, style.midColor, 0.58f * progress, style.baseWidth * 1.45f * progress)
-        drawStrokeLayer(script, style.coreColor, 0.95f * progress, style.baseWidth * 0.55f * progress)
+        val elapsed = duration - timeLeft
+        val pulse = 0.92f + 0.08f * sin(elapsed * PULSE_SPEED)
+        val alphaProgress = sqrt(progress)
+
+        if (isJagged) {
+            drawJaggedLayer(script, style.outerColor, 0.55f * alphaProgress, style.baseWidth * JAGGED_OUTER_WIDTH_SCALE * progress)
+            drawJaggedLayer(script, style.midColor, 0.85f * alphaProgress, style.baseWidth * 1.45f * progress)
+            drawJaggedLayer(script, style.coreColor, 1.00f * alphaProgress, style.baseWidth * 0.55f * progress)
+        } else {
+            val alphaScale = alphaProgress * pulse
+            val widthScale = (0.35f + 0.65f * progress) * pulse
+
+            // Wide soft colored halo around the beam and its endpoints while active.
+            drawLaserLayer(script, style.lightColor, 0.42f * alphaScale, style.baseWidth * HALO_WIDTH_SCALE * widthScale)
+            drawLaserLayer(script, style.outerColor, style.outerAlpha * alphaScale, style.baseWidth * OUTER_WIDTH_SCALE * widthScale)
+            drawLaserLayer(script, style.midColor, style.midAlpha * alphaScale, style.baseWidth * 1.55f * widthScale)
+            drawLaserLayer(script, style.coreColor, 1.00f * alphaProgress, style.baseWidth * 0.65f * widthScale)
+        }
 
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA)
     }
 
-    private fun drawStrokeLayer(
+    private fun drawLaserLayer(
+        script: NoosaScript,
+        color: Int,
+        alpha: Float,
+        halfWidth: Float
+    ) {
+        if (halfWidth <= 0.02f || alpha <= 0.01f) return
+
+        val capX = dirX * halfWidth
+        val capY = dirY * halfWidth
+        val offX = perpX * halfWidth
+        val offY = perpY * halfWidth
+
+        vertices.position(0)
+        putSection(startPt.x - capX, startPt.y - capY, offX, offY, 0f)
+        putSection(startPt.x, startPt.y, offX, offY, 0.5f)
+        putSection(endPt.x, endPt.y, offX, offY, 0.5f)
+        putSection(endPt.x + capX, endPt.y + capY, offX, offY, 1f)
+        drawBoundVertices(script, color, alpha)
+    }
+
+    private fun drawJaggedLayer(
         script: NoosaScript,
         color: Int,
         alpha: Float,
@@ -189,18 +255,13 @@ open class Beam private constructor(
             val cx = startPt.x + dirX * (length * t) + perpX * jitterOffsets[i]
             val cy = startPt.y + dirY * (length * t) + perpY * jitterOffsets[i]
 
-            vertices.put(cx + perpX * halfW)
-            vertices.put(cy + perpY * halfW)
-            vertices.put(0.5f)
-            vertices.put(0.5f)
-
-            vertices.put(cx - perpX * halfW)
-            vertices.put(cy - perpY * halfW)
-            vertices.put(0.5f)
-            vertices.put(0.5f)
+            putSection(cx, cy, perpX * halfW, perpY * halfW, 0.5f, 0.5f)
         }
-        vertices.position(0)
+        drawBoundVertices(script, color, alpha)
+    }
 
+    private fun drawBoundVertices(script: NoosaScript, color: Int, alpha: Float) {
+        vertices.position(0)
         val r = ((color shr 16) and 0xFF) / 255f
         val g = ((color shr 8) and 0xFF) / 255f
         val b = (color and 0xFF) / 255f
@@ -208,15 +269,28 @@ open class Beam private constructor(
         script.drawElements(vertices, indices, segments * 6)
     }
 
+    private fun putSection(cx: Float, cy: Float, offX: Float, offY: Float, u: Float, vBottom: Float = 1f) {
+        vertices.put(cx + offX)
+        vertices.put(cy + offY)
+        vertices.put(u)
+        vertices.put(if (vBottom == 1f) 0f else vBottom)
+
+        vertices.put(cx - offX)
+        vertices.put(cy - offY)
+        vertices.put(u)
+        vertices.put(vBottom)
+    }
+
     class DeathRay(s: PointF, e: PointF) : Beam(
         s, e,
         Style(
-            outerColor = 0xAA22FF,
-            midColor = 0xEE66FF,
+            outerColor = 0x7711CC,
+            midColor = 0xBB33EE,
             coreColor = 0xFFFFFF,
             baseWidth = 3.5f,
-            jitterAmp = 3.5f,
-            lightColor = 0xCC55FF
+            lightColor = 0x9933DD,
+            outerAlpha = 0.90f,
+            midAlpha = 1.00f
         ),
         0.5f
     )
@@ -228,7 +302,6 @@ open class Beam private constructor(
             midColor = 0xAAEEFF,
             coreColor = 0xFFFFFF,
             baseWidth = 3.5f,
-            jitterAmp = 2.5f,
             lightColor = 0x88DDFF
         ),
         1.0f
@@ -241,7 +314,6 @@ open class Beam private constructor(
             midColor = 0x88FFAA,
             coreColor = 0xFFFFFF,
             baseWidth = 3.0f,
-            jitterAmp = 2.0f,
             lightColor = 0x44FF88
         ),
         0.75f
@@ -254,7 +326,6 @@ open class Beam private constructor(
             midColor = 0xDD55FF,
             coreColor = 0xFFFFFF,
             baseWidth = 6.5f,
-            jitterAmp = 5.0f,
             lightColor = 0xBB44FF
         ),
         0.5f
@@ -267,13 +338,30 @@ open class Beam private constructor(
             midColor = 0x9933CC,
             coreColor = 0xEECCFF,
             baseWidth = 4.5f,
-            jitterAmp = 4.0f,
             lightColor = 0x7722AA
         ),
         2.0f
     )
 
+    class LightningRay(s: PointF, e: PointF) : Beam(
+        s, e,
+        Style(
+            outerColor = 0x3388FF,
+            midColor = 0x88DDFF,
+            coreColor = 0xFFFFFF,
+            baseWidth = 2.4f,
+            lightColor = 0x66BBFF,
+            jitterAmp = 3.5f,
+            sound = null
+        ),
+        0.35f
+    )
+
     companion object {
+        private const val HALO_WIDTH_SCALE = 4.5f
+        private const val OUTER_WIDTH_SCALE = 2.8f
+        private const val JAGGED_OUTER_WIDTH_SCALE = 2.6f
         private const val JITTER_INTERVAL = 1f / 22f
+        private const val PULSE_SPEED = 45f
     }
 }
