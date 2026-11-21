@@ -6,6 +6,8 @@ import com.egoal.darkestpixeldungeon.actors.buffs.Pressure
 import com.egoal.darkestpixeldungeon.actors.hero.perks.*
 import com.egoal.darkestpixeldungeon.effects.PerkGain
 import com.egoal.darkestpixeldungeon.items.Catalog
+import com.egoal.darkestpixeldungeon.items.Generator
+import com.egoal.darkestpixeldungeon.items.Item
 import com.egoal.darkestpixeldungeon.items.armor.Armor
 import com.egoal.darkestpixeldungeon.items.armor.ClothArmor
 import com.egoal.darkestpixeldungeon.items.armor.PlateArmor
@@ -13,10 +15,10 @@ import com.egoal.darkestpixeldungeon.items.artifacts.CloakOfShadows
 import com.egoal.darkestpixeldungeon.items.artifacts.CloakOfSheep
 import com.egoal.darkestpixeldungeon.items.artifacts.SandalsOfNature
 import com.egoal.darkestpixeldungeon.items.artifacts.UnstableSpellbook
-import com.egoal.darkestpixeldungeon.items.bags.HatBag
-import com.egoal.darkestpixeldungeon.items.bags.ParticlePlayerBag
-import com.egoal.darkestpixeldungeon.items.bags.SeedPouch
-import com.egoal.darkestpixeldungeon.items.bags.SkillTree
+import com.egoal.darkestpixeldungeon.items.bags.*
+import com.egoal.darkestpixeldungeon.items.books.TomeOfPerk
+import com.egoal.darkestpixeldungeon.items.books.TomeOfRetrain
+import com.egoal.darkestpixeldungeon.items.books.TomeOfUpgrade
 import com.egoal.darkestpixeldungeon.items.food.Food
 import com.egoal.darkestpixeldungeon.items.food.MeadWine
 import com.egoal.darkestpixeldungeon.items.food.Wine
@@ -409,15 +411,26 @@ enum class HeroClass(private val title: String, vararg subclasses: HeroSubClass)
 
         Amulet().collect()
 
-        val hatBag = HatBag()
-        hatBag.identify().collect()
-        for (key in Catalog.HELMET.allItems()) {
-            (key.cls.newInstance() as Helmet).apply {
-                cursed = false
-                identify()
-                collect(hatBag)
+        val bags = listOf(
+                SeedPouch::class.java,
+                ScrollHolder::class.java,
+                PotionBandolier::class.java,
+                WandHolster::class.java,
+                HatBag::class.java,
+                FoodBag::class.java,
+                WeaponBag::class.java,
+                ArmorBag::class.java,
+                ArtifactBag::class.java,
+                RingBag::class.java,
+                SkillTree::class.java
+        )
+        for (bagCls in bags) {
+            if (hero.belongings.getItem(bagCls) == null) {
+                bagCls.newInstance().identify().collect()
             }
         }
+        // Grant a second weapon bag so all weapons can fit across the two bags.
+        WeaponBag().identify().collect()
 
         val particleBag = ParticlePlayerBag()
         particleBag.identify().collect()
@@ -426,6 +439,41 @@ enum class HeroClass(private val title: String, vararg subclasses: HeroSubClass)
                 identify()
                 collect(particleBag)
             }
+        }
+
+        collectDebugItems(Catalog.POTION.allItems().map { it.cls }, hero)
+        collectDebugItems(Catalog.SCROLL.allItems().map { it.cls }, hero)
+        collectDebugItems(Generator.WAND.initialProbs.keys.map { it.java }, hero)
+        collectDebugItems(Generator.SEED.initialProbs.keys.map { it.java }, hero)
+        collectDebugItems(Catalog.Ring.allItems().map { it.cls }, hero)
+        collectDebugItems(Catalog.ARTIFACT.allItems().map { it.cls }, hero)
+        collectDebugItems(Catalog.ARMOR.allItems().map { it.cls }, hero)
+        collectDebugItems(Catalog.HELMET.allItems().map { it.cls }, hero)
+        collectDebugItems(listOf(
+                TomeOfUpgrade::class.java,
+                TomeOfPerk::class.java,
+                TomeOfRetrain::class.java
+        ), hero)
+        collectDebugItems(Generator.BOOK.initialProbs.keys.map { it.java }, hero)
+        collectDebugItems(Catalog.FOOD.allItems().map { it.cls }, hero)
+        collectDebugItems(Catalog.WEAPON.allItems().map { it.cls }, hero)
+    }
+
+    private fun collectDebugItems(classes: Iterable<Class<*>>, hero: Hero) {
+        val backpack = hero.belongings.backpack
+        for (cls in classes) {
+            val item = try {
+                cls.newInstance() as? Item ?: continue
+            } catch (_: Exception) {
+                continue
+            }
+            item.cursed = false
+            item.identify()
+            if (item.stackable) item.quantity(99)
+
+            // Skip silently if both matching bags and the main backpack are full.
+            val hasSpace = backpack.items.any { it is Bag && it.canHold(item) } || backpack.canHold(item)
+            if (hasSpace) item.collect(backpack)
         }
     }
 

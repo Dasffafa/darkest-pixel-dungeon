@@ -34,14 +34,19 @@ import com.egoal.darkestpixeldungeon.actors.hero.Hero;
 import com.egoal.darkestpixeldungeon.items.EquipableItem;
 import com.egoal.darkestpixeldungeon.items.Item;
 import com.egoal.darkestpixeldungeon.items.armor.Armor;
+import com.egoal.darkestpixeldungeon.items.bags.ArmorBag;
+import com.egoal.darkestpixeldungeon.items.bags.ArtifactBag;
 import com.egoal.darkestpixeldungeon.items.bags.Bag;
+import com.egoal.darkestpixeldungeon.items.bags.FoodBag;
 import com.egoal.darkestpixeldungeon.items.bags.HatBag;
-import com.egoal.darkestpixeldungeon.items.bags.ParticlePlayerBag;
 import com.egoal.darkestpixeldungeon.items.bags.PotionBandolier;
+import com.egoal.darkestpixeldungeon.items.bags.ParticlePlayerBag;
+import com.egoal.darkestpixeldungeon.items.bags.RingBag;
 import com.egoal.darkestpixeldungeon.items.bags.ScrollHolder;
 import com.egoal.darkestpixeldungeon.items.bags.SeedPouch;
 import com.egoal.darkestpixeldungeon.items.bags.SkillTree;
 import com.egoal.darkestpixeldungeon.items.bags.WandHolster;
+import com.egoal.darkestpixeldungeon.items.bags.WeaponBag;
 import com.egoal.darkestpixeldungeon.items.food.Blandfruit;
 import com.egoal.darkestpixeldungeon.items.food.Food;
 import com.egoal.darkestpixeldungeon.items.food.MysteryMeat;
@@ -74,7 +79,7 @@ import com.watabou.noosa.audio.Sample;
 
 import java.util.ArrayList;
 
-public class WndBag extends WndTabbed {
+public class WndBag extends WndPagedTabbed {
 
     private final ArrayList<ItemButton> itemButtons = new ArrayList<>();
     private int selectedItem = 0;
@@ -214,25 +219,42 @@ public class WndBag extends WndTabbed {
         resize(slotsWidth, slotsHeight + TITLE_HEIGHT);
 
         Belongings stuff = Dungeon.INSTANCE.getHero().getBelongings();
-        Bag[] bags = {
-                stuff.getBackpack(),
-                stuff.getItem(SeedPouch.class),
-                stuff.getItem(ScrollHolder.class),
-                stuff.getItem(PotionBandolier.class),
-                stuff.getItem(WandHolster.class),
-                stuff.getItem(HatBag.class),
-                stuff.getItem(ParticlePlayerBag.class),
-                stuff.getItem(SkillTree.class)};
+        ArrayList<Bag> bags = new ArrayList<>();
+        bags.add(stuff.getBackpack());
 
+        Class<?>[] bagOrder = {
+                SeedPouch.class,
+                ScrollHolder.class,
+                PotionBandolier.class,
+                WandHolster.class,
+                HatBag.class,
+                FoodBag.class,
+                WeaponBag.class,
+                ArmorBag.class,
+                ArtifactBag.class,
+                RingBag.class,
+                ParticlePlayerBag.class,
+                SkillTree.class
+        };
+        for (Class<?> cls : bagOrder) {
+            for (Item item : stuff.getBackpack().getItems()) {
+                if (cls.isInstance(item)) {
+                    bags.add((Bag) item);
+                }
+            }
+        }
+
+        Tab selectedTab = null;
         for (Bag b : bags) {
             if (b != null) {
                 BagTab tab = new BagTab(b);
                 add(tab);
                 tab.select(b == bag);
+                if (b == bag) selectedTab = tab;
             }
         }
 
-        layoutTabs();
+        focusPageOf(selectedTab);
     }
 
     public static WndBag lastBag(Listener listener, Mode mode, String title) {
@@ -409,6 +431,16 @@ public class WndBag extends WndTabbed {
                 return Icons.Companion.get(Icons.POTION_BANDOLIER);
             } else if (bag instanceof HatBag) {
                 return new ItemSprite(ItemSpriteSheet.STRAW_HAT, null);
+            } else if (bag instanceof FoodBag) {
+                return new ItemSprite(ItemSpriteSheet.RATION, null);
+            } else if (bag instanceof WeaponBag) {
+                return new ItemSprite(ItemSpriteSheet.GLAIVE, null);
+            } else if (bag instanceof ArmorBag) {
+                return new ItemSprite(ItemSpriteSheet.ARMOR_PLATE, null);
+            } else if (bag instanceof ArtifactBag) {
+                return new ItemSprite(ItemSpriteSheet.ARTIFACT_HORN4, null);
+            } else if (bag instanceof RingBag) {
+                return new ItemSprite(ItemSpriteSheet.RING_RUBY, null);
             } else if (bag instanceof ParticlePlayerBag) {
                 return new ItemSprite(ItemSpriteSheet.DUST, null);
             } else if (bag instanceof SkillTree) {

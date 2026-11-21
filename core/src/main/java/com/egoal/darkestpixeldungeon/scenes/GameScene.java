@@ -60,9 +60,13 @@ import com.egoal.darkestpixeldungeon.effects.shaders.FilteredMapGroup;
 import com.egoal.darkestpixeldungeon.effects.shaders.MapFilter;
 import com.egoal.darkestpixeldungeon.items.Heap;
 import com.egoal.darkestpixeldungeon.items.Item;
+import com.egoal.darkestpixeldungeon.items.bags.ArmorBag;
+import com.egoal.darkestpixeldungeon.items.bags.FoodBag;
 import com.egoal.darkestpixeldungeon.items.bags.PotionBandolier;
+import com.egoal.darkestpixeldungeon.items.bags.RingBag;
 import com.egoal.darkestpixeldungeon.items.bags.ScrollHolder;
 import com.egoal.darkestpixeldungeon.items.bags.WandHolster;
+import com.egoal.darkestpixeldungeon.items.bags.WeaponBag;
 import com.egoal.darkestpixeldungeon.items.potions.Potion;
 import com.egoal.darkestpixeldungeon.levels.features.Chasm;
 import com.egoal.darkestpixeldungeon.levels.traps.Trap;
@@ -1233,8 +1237,20 @@ public class GameScene extends PixelScene {
                                     mode == WndBag.Mode.WAND ?
                                             WndBag.getBag(WandHolster.class,
                                                     listener, mode, title) :
-                                            WndBag.lastBag(listener, mode,
-                                                    title);
+                                            mode == WndBag.Mode.WEAPON || mode == WndBag.Mode.SMEARABLE ?
+                                                    WndBag.getBag(WeaponBag.class,
+                                                            listener, mode, title) :
+                                                    mode == WndBag.Mode.ARMOR ?
+                                                            WndBag.getBag(ArmorBag.class,
+                                                                    listener, mode, title) :
+                                                            mode == WndBag.Mode.RING ?
+                                                                    WndBag.getBag(RingBag.class,
+                                                                            listener, mode, title) :
+                                                                    mode == WndBag.Mode.FOOD ?
+                                                                            WndBag.getBag(FoodBag.class,
+                                                                                    listener, mode, title) :
+                                                                            WndBag.lastBag(listener, mode,
+                                                                                    title);
 
     show(wnd);
 
