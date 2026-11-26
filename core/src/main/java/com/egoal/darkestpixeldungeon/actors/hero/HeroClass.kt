@@ -419,6 +419,7 @@ enum class HeroClass(private val title: String, vararg subclasses: HeroSubClass)
                 HatBag::class.java,
                 FoodBag::class.java,
                 WeaponBag::class.java,
+                MissileBag::class.java,
                 ArmorBag::class.java,
                 ArtifactBag::class.java,
                 RingBag::class.java,

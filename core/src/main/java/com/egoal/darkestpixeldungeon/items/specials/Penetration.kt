@@ -13,6 +13,7 @@ import com.egoal.darkestpixeldungeon.messages.M
 import com.egoal.darkestpixeldungeon.scenes.CellSelector
 import com.egoal.darkestpixeldungeon.scenes.GameScene
 import com.egoal.darkestpixeldungeon.sprites.CharSprite
+import com.egoal.darkestpixeldungeon.sprites.DollSprite
 import com.egoal.darkestpixeldungeon.sprites.ItemSpriteSheet
 import com.egoal.darkestpixeldungeon.utils.GLog
 import com.watabou.noosa.Camera
@@ -110,6 +111,8 @@ class Penetration : Special() {
                 val dst = if (throwdis == 0)
                     if (route.dist > 0) route.path[route.dist - 1] else hero.pos
                 else enemy.pos
+
+                (hero.sprite as? DollSprite)?.stab(enemy.pos, Callback { hero.sprite.idle() })
 
                 Actor.addDelayed(Pushing(hero, hero.pos, dst, Callback {
                     // knock back

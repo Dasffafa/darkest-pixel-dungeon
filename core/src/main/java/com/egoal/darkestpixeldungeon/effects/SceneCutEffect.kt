@@ -77,22 +77,23 @@ class SceneCutScript : ResourceNoosaScript("scenecut") {
 }
 
 object SceneCutEffect {
+    private const val SPEED_MULT = 1.66f
     private const val CLIP_TIME = KillBoatSlashEffect.TEAR_TIME
-    private const val TEAR_HOLD = 0.45f
+    private const val TEAR_HOLD = 0.45f / SPEED_MULT
     private const val CUT_TIME = CLIP_TIME + TEAR_HOLD
 
     private const val SLIDE_TILES = 0.5f
-    private const val SLIDE_DELAY = 0.02f
-    private const val SLIDE_TIME = 0.35f
+    private const val SLIDE_DELAY = 0.02f / SPEED_MULT
+    private const val SLIDE_TIME = 0.35f / SPEED_MULT
     private const val FALL_FRAC = 0.5f
     private const val FALL_DELAY = SLIDE_DELAY + SLIDE_TIME
-    private const val FALL_TIME = 0.28f
+    private const val FALL_TIME = 0.28f / SPEED_MULT
     private const val FADE_DELAY = FALL_DELAY + FALL_TIME
-    private const val FADE_TIME = 0.14f
+    private const val FADE_TIME = 0.14f / SPEED_MULT
 
     private const val CUT_ANGLE_DEG = 30f
     private const val CLIP_FRAME = 32
-    private const val CLIP_FPS = 10f
+    private const val CLIP_FPS = 10f * SPEED_MULT
     private const val CLIP_SCALE_X = 1.85f
     private const val CLIP_SCALE_Y = 0.95f
 

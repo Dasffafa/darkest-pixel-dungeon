@@ -39,7 +39,7 @@ class KillBoatSlashEffect @JvmOverloads constructor(tear: Boolean = false) :
         var enabled = true
 
         private const val FRAME = 32
-        private const val FPS = 10
+        private const val FPS = 17
         private const val SCALE_X = 1.9f
         private const val SCALE_Y = 1.15f
 

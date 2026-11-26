@@ -39,6 +39,7 @@ import com.egoal.darkestpixeldungeon.items.bags.ArtifactBag;
 import com.egoal.darkestpixeldungeon.items.bags.Bag;
 import com.egoal.darkestpixeldungeon.items.bags.FoodBag;
 import com.egoal.darkestpixeldungeon.items.bags.HatBag;
+import com.egoal.darkestpixeldungeon.items.bags.MissileBag;
 import com.egoal.darkestpixeldungeon.items.bags.PotionBandolier;
 import com.egoal.darkestpixeldungeon.items.bags.ParticlePlayerBag;
 import com.egoal.darkestpixeldungeon.items.bags.RingBag;
@@ -230,6 +231,7 @@ public class WndBag extends WndPagedTabbed {
                 HatBag.class,
                 FoodBag.class,
                 WeaponBag.class,
+                MissileBag.class,
                 ArmorBag.class,
                 ArtifactBag.class,
                 RingBag.class,
@@ -435,6 +437,8 @@ public class WndBag extends WndPagedTabbed {
                 return new ItemSprite(ItemSpriteSheet.RATION, null);
             } else if (bag instanceof WeaponBag) {
                 return new ItemSprite(ItemSpriteSheet.GLAIVE, null);
+            } else if (bag instanceof MissileBag) {
+                return new ItemSprite(ItemSpriteSheet.INCENDIARY_DART, null);
             } else if (bag instanceof ArmorBag) {
                 return new ItemSprite(ItemSpriteSheet.ARMOR_PLATE, null);
             } else if (bag instanceof ArtifactBag) {

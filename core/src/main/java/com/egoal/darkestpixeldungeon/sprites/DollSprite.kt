@@ -6,8 +6,10 @@ import com.badlogic.gdx.utils.JsonReader
 import com.badlogic.gdx.utils.JsonValue
 import com.egoal.darkestpixeldungeon.Assets
 import com.egoal.darkestpixeldungeon.Dungeon
+import com.egoal.darkestpixeldungeon.actors.Actor
 import com.egoal.darkestpixeldungeon.actors.hero.Hero
 import com.egoal.darkestpixeldungeon.actors.hero.HeroClass
+import com.egoal.darkestpixeldungeon.actors.mobs.Mob
 import com.egoal.darkestpixeldungeon.sprites.DollSpriteSheets.WeaponVisual
 import com.watabou.gltextures.SmartTexture
 import com.watabou.gltextures.TextureCache
@@ -17,12 +19,15 @@ import com.watabou.noosa.Image
 import com.watabou.noosa.TextureFilm
 import com.watabou.utils.Callback
 import com.watabou.utils.PointF
+import com.watabou.utils.Random
 
 // paper doll for hero: body + head + helmet + armor + weapon layers
 
 class DollSprite : CharSprite() {
     private lateinit var fly: IndexedAnimation
     private lateinit var read: IndexedAnimation
+    private lateinit var stab: IndexedAnimation
+    private lateinit var backstab: IndexedAnimation
 
     // char sprite is not a group, make this ugly
     private val head = Head()
@@ -66,6 +71,12 @@ class DollSprite : CharSprite() {
 
         attack = IndexedAnimation(15, false)
         attack!!.frames(body, 13, 14, 15, 0)
+
+        stab = IndexedAnimation(15, false)
+        stab.frames(body, 13, 15, 15, 0)
+
+        backstab = IndexedAnimation(15, false)
+        backstab.frames(body, 0, 14, 15, 0)
 
         zap = (attack as IndexedAnimation).clone()
 
@@ -133,9 +144,41 @@ class DollSprite : CharSprite() {
         idle -> ANIM_IDLE
         run -> ANIM_RUN
         attack, zap -> ANIM_ATTACK
+        stab -> ANIM_STAB
+        backstab -> ANIM_BACKSTAB
         operate -> ANIM_OPERATE
         fly -> ANIM_FLY
         else -> -1
+    }
+
+    fun stab(cell: Int, callback: Callback? = null) {
+        if (callback != null) animCallback = callback
+        turnTo(ch.pos, cell)
+        play(stab)
+    }
+
+    override fun attack(cell: Int) {
+        turnTo(ch.pos, cell)
+        val hero = ch as? Hero
+        val row = DollSpriteSheets.weaponDrawId(hero?.belongings?.weapon)
+        val targetMob = Actor.findChar(cell) as? Mob
+        val isSurprise = hero != null && targetMob != null && targetMob.surprisedBy(hero)
+        val anim = when (row) {
+            DollSpriteSheets.WEAP_ASSASSIN_BLADE -> backstab
+            DollSpriteSheets.WEAP_DAGGER -> if (isSurprise) stab else attack
+            DollSpriteSheets.WEAP_SPEAR, DollSpriteSheets.WEAP_GLAIVE -> stab
+            DollSpriteSheets.WEAP_HALBERD -> if (Random.Int(2) == 0) stab else attack
+            else -> attack
+        }
+        play(anim)
+    }
+
+    override fun onComplete(anim: Animation) {
+        if (animCallback == null && (anim === stab || anim === backstab)) {
+            idle()
+            ch.onAttackComplete()
+        }
+        super.onComplete(anim)
     }
 
     override fun place(cell: Int) {
@@ -392,6 +435,7 @@ class DollSprite : CharSprite() {
         private val legacyTex = texture
         private val legacyRows = TextureFilm(legacyTex, legacyTex.width, WEAP_FRAME_HEIGHT)
         private var film: TextureFilm? = null
+        private var legacyRow = -1
         private var drawData: Array<IntArray>? = null
 
         private var customSpec: CustomWeaponSpec? = null
@@ -403,6 +447,7 @@ class DollSprite : CharSprite() {
         private var overrideCallback: Callback? = null
 
         fun updateGear(visual: WeaponVisual) {
+            legacyRow = -1
             drawData = null
             customSpec = null
             customAnim = null
@@ -417,6 +462,7 @@ class DollSprite : CharSprite() {
                     film = null
                 }
                 is WeaponVisual.Legacy -> {
+                    legacyRow = visual.row
                     texture(legacyTex)
                     film = TextureFilm(legacyRows, visual.row, WEAP_FRAME_WIDTH, WEAP_FRAME_HEIGHT)
                 }
@@ -578,28 +624,146 @@ class DollSprite : CharSprite() {
             draw()
         }
 
-        private fun drawTable(animationId: Int): Array<IntArray>? = when (animationId) {
-            ANIM_IDLE -> arrayOf(
-                    intArrayOf(0, 0, 0, 0, 0, 0, 0, 0),
-                    intArrayOf(2, 2, 2, 2, 2, 2, 2, 2),
-                    intArrayOf(0, 0, 0, 0, 0, 0, 0, 0))
-            ANIM_RUN -> arrayOf(
-                    intArrayOf(0, 0, 1, 1, 0, 0),
-                    intArrayOf(2, 2, 3, 3, 2, 2),
-                    intArrayOf(0, 0, 0, 0, 0, 0))
-            ANIM_ATTACK -> arrayOf(
-                    intArrayOf(1, 2, 3, 0),
-                    intArrayOf(1, 2, 5, 3),
-                    intArrayOf(0, 0, 0, 0))
-            ANIM_OPERATE -> arrayOf(
-                    intArrayOf(0, 0, 0, 0),
-                    intArrayOf(2, 2, 2, 2),
-                    intArrayOf(0, 0, 0, 0))
-            ANIM_FLY -> arrayOf(
-                    intArrayOf(0),
-                    intArrayOf(3),
-                    intArrayOf(0))
-            else -> null
+        private fun drawTable(animationId: Int): Array<IntArray>? {
+            if (legacyRow == DollSpriteSheets.WEAP_ASSASSIN_BLADE) {
+                return when (animationId) {
+                    ANIM_IDLE -> arrayOf(
+                            intArrayOf(4, 4, 4, 4, 4, 4, 4, 4),
+                            intArrayOf(-1, -1, -1, -1, -1, -1, -1, -1),
+                            intArrayOf(0, 0, 0, 0, 0, 0, 0, 0))
+                    ANIM_RUN -> arrayOf(
+                            intArrayOf(4, 1, 1, 1, 4, 4),
+                            intArrayOf(-1, 2, 4, 2, -1, -2),
+                            intArrayOf(0, 0, 0, 0, 0, 0))
+                    ANIM_ATTACK -> arrayOf(
+                            intArrayOf(4, 2, 3, 0),
+                            intArrayOf(-2, 2, 5, 2),
+                            intArrayOf(0, 0, 0, 0))
+                    ANIM_BACKSTAB -> arrayOf(
+                            intArrayOf(1, 2, 3, 4),
+                            intArrayOf(2, 2, 5, -1),
+                            intArrayOf(0, 0, 0, 0))
+                    ANIM_OPERATE -> arrayOf(
+                            intArrayOf(4, 4, 4, 4),
+                            intArrayOf(-1, -1, -1, -1),
+                            intArrayOf(0, 0, 0, 0))
+                    ANIM_FLY -> arrayOf(
+                            intArrayOf(4),
+                            intArrayOf(-1),
+                            intArrayOf(0))
+                    else -> null
+                }
+            }
+            if (legacyRow == DollSpriteSheets.WEAP_DOUBLE_BLADE) {
+                return when (animationId) {
+                    ANIM_IDLE -> arrayOf(
+                            intArrayOf(0, 0, 0, 0, 0, 0, 0, 0),
+                            intArrayOf(-3, -3, -3, -3, -3, -3, -3, -3),
+                            intArrayOf(0, 0, 0, 0, 0, 0, 0, 0))
+                    ANIM_RUN -> arrayOf(
+                            intArrayOf(0, 0, 1, 1, 0, 0),
+                            intArrayOf(-4, -3, -1, -3, -5, -5),
+                            intArrayOf(0, 0, 0, 0, 0, 0))
+                    ANIM_ATTACK -> arrayOf(
+                            intArrayOf(1, 2, 3, 0),
+                            intArrayOf(-5, -2, 4, 3),
+                            intArrayOf(0, -2, 0, 0))
+                    ANIM_OPERATE -> arrayOf(
+                            intArrayOf(0, 0, 0, 0),
+                            intArrayOf(-3, -3, -3, -3),
+                            intArrayOf(0, 0, 0, 0))
+                    ANIM_FLY -> arrayOf(
+                            intArrayOf(0),
+                            intArrayOf(-3),
+                            intArrayOf(0))
+                    else -> null
+                }
+            }
+            return when (animationId) {
+                ANIM_IDLE -> arrayOf(
+                        intArrayOf(0, 0, 0, 0, 0, 0, 0, 0),
+                        intArrayOf(2, 2, 2, 2, 2, 2, 2, 2),
+                        intArrayOf(0, 0, 0, 0, 0, 0, 0, 0))
+                ANIM_RUN -> when (legacyRow) {
+                    DollSpriteSheets.WEAP_DAGGER -> arrayOf(
+                            intArrayOf(0, 0, 4, 4, 1, 1),
+                            intArrayOf(2, 3, 4, 3, 1, 1),
+                            intArrayOf(0, 0, 0, 0, 0, 0))
+                    DollSpriteSheets.WEAP_SPEAR, DollSpriteSheets.WEAP_GLAIVE, DollSpriteSheets.WEAP_HALBERD -> arrayOf(
+                            intArrayOf(1, 1, 1, 1, 2, 2),
+                            intArrayOf(3, 4, 4, 3, 1, 1),
+                            intArrayOf(0, 0, 0, 0, 0, 0))
+                    DollSpriteSheets.WEAP_GREAT_AXE, DollSpriteSheets.WEAP_WARHAMMER -> arrayOf(
+                            intArrayOf(1, 1, 1, 0, 0, 0),
+                            intArrayOf(2, 3, 5, 3, 1, 1),
+                            intArrayOf(0, 0, 0, 0, 0, 0))
+                    DollSpriteSheets.WEAP_GREATSWORD -> arrayOf(
+                            intArrayOf(4, 4, 4, 0, 0, 0),
+                            intArrayOf(2, 3, 5, 3, 1, 1),
+                            intArrayOf(0, 0, 0, 0, 0, 0))
+                    DollSpriteSheets.WEAP_FLAIL -> arrayOf(
+                            intArrayOf(4, 4, 1, 1, 4, 4),
+                            intArrayOf(2, 3, 5, 3, 1, 1),
+                            intArrayOf(0, 0, 0, 0, 0, 0))
+                    else -> arrayOf(
+                            intArrayOf(0, 0, 1, 1, 0, 0),
+                            intArrayOf(2, 3, 5, 3, 1, 1),
+                            intArrayOf(0, 0, 0, 0, 0, 0))
+                }
+                ANIM_ATTACK -> when (legacyRow) {
+                    DollSpriteSheets.WEAP_SPEAR, DollSpriteSheets.WEAP_GLAIVE -> arrayOf(
+                            intArrayOf(1, 4, 3, 0),
+                            intArrayOf(3, 4, 6, 4),
+                            intArrayOf(0, -3, 0, 0))
+                    DollSpriteSheets.WEAP_HALBERD -> arrayOf(
+                            intArrayOf(1, 4, 3, 0),
+                            intArrayOf(3, 4, 8, 4),
+                            intArrayOf(0, -3, 0, 0))
+                    DollSpriteSheets.WEAP_GREAT_AXE, DollSpriteSheets.WEAP_WARHAMMER -> arrayOf(
+                            intArrayOf(2, 3, 4, 0),
+                            intArrayOf(-2, 2, 5, 2),
+                            intArrayOf(0, 0, 0, 0))
+                    DollSpriteSheets.WEAP_GREATSWORD -> arrayOf(
+                            intArrayOf(1, 2, 3, 0),
+                            intArrayOf(1, 0, 7, 3),
+                            intArrayOf(0, -3, -2, 0))
+                    DollSpriteSheets.WEAP_FLAIL -> arrayOf(
+                            intArrayOf(1, 2, 3, 0),
+                            intArrayOf(1, 1, 8, 3),
+                            intArrayOf(0, 0, 0, 0))
+                    else -> arrayOf(
+                            intArrayOf(1, 2, 3, 0),
+                            intArrayOf(1, 2, 5, 3),
+                            intArrayOf(0, 0, 0, 0))
+                }
+                ANIM_STAB -> when (legacyRow) {
+                    DollSpriteSheets.WEAP_DAGGER -> arrayOf(
+                            intArrayOf(1, 4, 4, 0),
+                            intArrayOf(1, 6, 8, 3),
+                            intArrayOf(0, 0, 0, 0))
+                    DollSpriteSheets.WEAP_HALBERD -> arrayOf(
+                            intArrayOf(2, 2, 2, 0),
+                            intArrayOf(1, 8, 8, 3),
+                            intArrayOf(0, -2, -2, 0))
+                    DollSpriteSheets.WEAP_SPEAR, DollSpriteSheets.WEAP_GLAIVE -> arrayOf(
+                            intArrayOf(2, 2, 3, 0),
+                            intArrayOf(3, 8, 8, 4),
+                            intArrayOf(0, -2, -2, 0))
+                    else -> arrayOf(
+                            intArrayOf(1, 2, 3, 0),
+                            intArrayOf(1, 2, 5, 3),
+                            intArrayOf(0, 0, 0, 0))
+                }
+                ANIM_OPERATE -> arrayOf(
+                        intArrayOf(0, 0, 0, 0),
+                        intArrayOf(2, 2, 2, 2),
+                        intArrayOf(0, 0, 0, 0))
+                ANIM_FLY -> arrayOf(
+                        intArrayOf(0),
+                        intArrayOf(3),
+                        intArrayOf(0))
+                else -> null
+            }
         }
     }
 
@@ -614,8 +778,10 @@ class DollSprite : CharSprite() {
         const val ANIM_IDLE = 0
         const val ANIM_RUN = 1
         const val ANIM_ATTACK = 2
+        const val ANIM_STAB = 3
         const val ANIM_FLY = 6
         const val ANIM_OPERATE = 20
+        const val ANIM_BACKSTAB = 40
 
         private const val PORTRAIT_SIZE = 26
 
