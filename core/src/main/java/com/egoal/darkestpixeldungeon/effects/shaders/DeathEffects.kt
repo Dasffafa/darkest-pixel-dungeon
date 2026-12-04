@@ -242,7 +242,7 @@ class WhitePixelEvaporateParticle : PixelParticle() {
     }
 }
 
-class RadishDeathEffect(
+class DeathEffect(
     val type: DeathShaderType,
     private val duration: Float = defaultDuration(type),
     private val driftX: Float = 0f,
@@ -339,20 +339,20 @@ class RadishDeathEffect(
     }
 }
 
-object RadishDeathShaders {
+object DeathEffects {
     @JvmStatic
     @JvmOverloads
     fun play(
         target: Char,
         type: DeathShaderType,
-        duration: Float = RadishDeathEffect.defaultDuration(type),
+        duration: Float = DeathEffect.defaultDuration(type),
         driftX: Float = 0f,
         driftY: Float = if (type == DeathShaderType.LIGHT_EVAPORATE) -18f else 0f
     ): Boolean {
         if (!target.hasSprite || target.sprite.parent == null) return false
         Game.runOnRenderThreadAndWait {
             if (target.sprite.parent != null) {
-                target.sprite.beginShaderDeath(RadishDeathEffect(type, duration, driftX, driftY))
+                target.sprite.beginShaderDeath(DeathEffect(type, duration, driftX, driftY))
             }
         }
         return target.sprite.hasPendingShaderDeath
@@ -362,7 +362,7 @@ object RadishDeathShaders {
     @JvmOverloads
     fun lightEvaporate(
         target: Char,
-        duration: Float = RadishDeathEffect.defaultDuration(DeathShaderType.LIGHT_EVAPORATE),
+        duration: Float = DeathEffect.defaultDuration(DeathShaderType.LIGHT_EVAPORATE),
         driftX: Float = 0f,
         driftY: Float = -18f
     ): Boolean = play(target, DeathShaderType.LIGHT_EVAPORATE, duration, driftX, driftY)
