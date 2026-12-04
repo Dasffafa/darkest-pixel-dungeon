@@ -3,7 +3,16 @@
     1,
     -1
   ],
-  "defaultFrameDeltas": {},
+  "defaultFrameDeltas": {
+    "16": [
+      0,
+      1
+    ],
+    "17": [
+      0,
+      1
+    ]
+  },
   "rows": {
     "0": {
       "offset": [
@@ -22,6 +31,9 @@
         2,
         -4
       ]
+    },
+    "1": {
+      "renderHead": false
     }
   }
 }

@@ -424,6 +424,8 @@ class DollToolGUI(tk.Tk):
         self.hat_frame_dy = tk.IntVar(value=0)
         self.hat_global_source = tk.StringVar(value="(default)")
         self.hat_render_head = tk.BooleanVar(value=True)
+        self.hat_anim_state = tk.StringVar(value="idle")
+        self.hat_anim_spec = tk.StringVar(value="")
         self.hat_frame_label = tk.StringVar(value="0: idle 0")
         self.hat_effective_label = tk.StringVar(value="Effective: (1, -1)")
         self.anim_frame_label = tk.StringVar(value="Frame 0")
@@ -638,6 +640,28 @@ class DollToolGUI(tk.Tk):
             sb.bind("<FocusOut>", lambda _e: self._apply_hat_frame_delta())
         ttk.Button(pf_bot, text="Clear All", command=self._clear_hat_row_frames).pack(side=tk.RIGHT)
         ttk.Button(pf_bot, text="Clear Frame", command=self._clear_hat_frame_delta).pack(side=tk.RIGHT, padx=4)
+
+        # Hat Animations panel (optional, for multi-frame animated hats)
+        af = ttk.LabelFrame(f, text="Hat Animations (optional, e.g. 0,1,2@8; empty = static 1F)", padding=6)
+        af.pack(fill=tk.X, pady=4)
+        af_top = ttk.Frame(af)
+        af_top.pack(fill=tk.X, pady=(0, 3))
+        ttk.Label(af_top, text="State:", width=7).pack(side=tk.LEFT)
+        cb_ha = ttk.Combobox(
+            af_top, textvariable=self.hat_anim_state,
+            values=["idle", "run", "attack", "operate", "fly", "read", "die"], width=9, state="readonly",
+        )
+        cb_ha.pack(side=tk.LEFT, padx=(2, 6))
+        cb_ha.bind("<<ComboboxSelected>>", lambda _e: self._load_hat_anim_spec())
+        ttk.Label(af_top, text="Frames:").pack(side=tk.LEFT)
+        e_ha = ttk.Entry(af_top, textvariable=self.hat_anim_spec)
+        e_ha.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
+        e_ha.bind("<Return>", lambda _e: self._apply_hat_anim())
+        af_bot = ttk.Frame(af)
+        af_bot.pack(fill=tk.X)
+        ttk.Button(af_bot, text="Apply Anim", command=self._apply_hat_anim).pack(side=tk.LEFT)
+        ttk.Button(af_bot, text="Clear State", command=self._clear_hat_anim_state).pack(side=tk.LEFT, padx=4)
+        ttk.Button(af_bot, text="Clear All Anims", command=self._clear_hat_anims).pack(side=tk.RIGHT)
 
         # Effective readout + Nudge + Save/Discard
         ttk.Label(f, textvariable=self.hat_effective_label).pack(anchor="w", pady=(4, 2))
@@ -945,8 +969,18 @@ class DollToolGUI(tk.Tk):
         if row < 0 or (row + 1) * dt.FRAME_H > sheet.height:
             messagebox.showwarning("Row out of range", f"Row {row} is outside helmets.png ({sheet.width}x{sheet.height}).")
             return
-        frames = [(row, c) for c in range(dt.NUM_FRAMES)]
-        init_frame = int(self.hat_frame.get())
+        max_col = 0
+        for c in range(dt.NUM_FRAMES):
+            cell = dt.crop_cell(sheet, row, c)
+            if cell.getbbox() is not None:
+                max_col = c
+        anims = self._helmet_meta.get("rows", {}).get(str(row), {}).get("animations", {})
+        for a in anims.values():
+            for f in a.get("frames", []):
+                if 0 <= int(f) < dt.NUM_FRAMES:
+                    max_col = max(max_col, int(f))
+        frames = [(row, c) for c in range(max_col + 1)]
+        init_frame = min(int(self.hat_frame.get()), len(frames) - 1)
 
         def on_save(updated_img: Image.Image):
             updated_img.save(helmets_path)
@@ -1148,6 +1182,7 @@ class DollToolGUI(tk.Tk):
         self.hat_global_dx.set(int(round(gdx)))
         self.hat_global_dy.set(int(round(gdy)))
         self.hat_render_head.set(dt.helmet_render_head(meta, row))
+        self._load_hat_anim_spec()
 
         delta = rcfg.get("frameDeltas", {}).get(str(col))
         if delta is None:
@@ -1186,6 +1221,66 @@ class DollToolGUI(tk.Tk):
         self._set_meta_dirty(True)
         self.redraw()
         self.status.set(f"[Row {row}] renderHead={val} — click 'Save Meta' to persist")
+
+    def _load_hat_anim_spec(self):
+        row = self._active_hat_row()
+        st = self.hat_anim_state.get()
+        entry = self._helmet_meta.get("rows", {}).get(str(row), {}).get("animations", {}).get(st)
+        if not entry or not entry.get("frames"):
+            self.hat_anim_spec.set("")
+            return
+        frames_s = ",".join(str(x) for x in entry["frames"])
+        fps = entry.get("fps", 8)
+        self.hat_anim_spec.set(f"{frames_s}@{fps:g}")
+
+    def _apply_hat_anim(self):
+        row = self._active_hat_row()
+        st = self.hat_anim_state.get()
+        raw = self.hat_anim_spec.get().strip()
+        if not raw:
+            self._clear_hat_anim_state()
+            return
+        try:
+            parsed = dt.parse_anim_spec(raw, 8.0, 0.0, 0.0, st not in ("attack", "die"))
+        except Exception as exc:
+            messagebox.showerror("Invalid animation", str(exc))
+            return
+        rcfg = self._helmet_meta.setdefault("rows", {}).setdefault(str(row), {})
+        rcfg.setdefault("animations", {})[st] = {
+            "frames": parsed["frames"],
+            "fps": parsed["fps"],
+            "looped": parsed["looped"],
+        }
+        self._set_meta_dirty(True)
+        self.redraw()
+        self.status.set(f"[Row {row}] {st} anim={parsed['frames']}@{parsed['fps']:g} — click 'Save Meta' to persist")
+
+    def _clear_hat_anim_state(self):
+        row = self._active_hat_row()
+        st = self.hat_anim_state.get()
+        rcfg = self._helmet_meta.get("rows", {}).get(str(row))
+        if rcfg and st in rcfg.get("animations", {}):
+            del rcfg["animations"][st]
+            if not rcfg["animations"]:
+                del rcfg["animations"]
+            if not rcfg:
+                del self._helmet_meta["rows"][str(row)]
+            self._set_meta_dirty(True)
+        self.hat_anim_spec.set("")
+        self.redraw()
+        self.status.set(f"[Row {row}] cleared '{st}' hat animation")
+
+    def _clear_hat_anims(self):
+        row = self._active_hat_row()
+        rcfg = self._helmet_meta.get("rows", {}).get(str(row))
+        if rcfg and "animations" in rcfg:
+            del rcfg["animations"]
+            if not rcfg:
+                del self._helmet_meta["rows"][str(row)]
+            self._set_meta_dirty(True)
+        self.hat_anim_spec.set("")
+        self.redraw()
+        self.status.set(f"[Row {row}] cleared all hat animations (static 1F)")
 
     def _reset_hat_row_global(self):
         row = self._active_hat_row()
@@ -1511,10 +1606,24 @@ class DollToolGUI(tk.Tk):
                 elif idx in (8, 9, 10, 11, 12, 19, 20):
                     w_col = None
 
+                h_state = "idle"
+                if 2 <= idx <= 7:
+                    h_state = "run"
+                elif 8 <= idx <= 12:
+                    h_state = "die"
+                elif 13 <= idx <= 15:
+                    h_state = "attack"
+                elif 16 <= idx <= 17:
+                    h_state = "operate"
+                elif idx == 18:
+                    h_state = "fly"
+                elif 19 <= idx <= 20:
+                    h_state = "read"
+
                 comp = dt.compose_hero_frame(
                     body, head, armor, helmets, weapons,
                     hc, tier, h_row, w_row, idx, w_col, w_dx, 0, pad=pad,
-                    helmet_meta=self._helmet_meta,
+                    helmet_meta=self._helmet_meta, hat_state=h_state,
                 )
                 if custom_weap is not None and idx not in (8, 9, 10, 11, 12, 19, 20):
                     wsheet, wspec = custom_weap
@@ -1551,10 +1660,16 @@ class DollToolGUI(tk.Tk):
             wdx = w_dx_list[bi] if w_dx_list else 0
             wdy = w_dy_list[bi] if w_dy_list else 0
 
+            hat_anim = dt.helmet_anim_for(self._helmet_meta, h_row, state) if h_row is not None else None
+            h_col = None
+            if hat_anim and hat_anim.get("frames"):
+                hf_list = hat_anim["frames"]
+                h_col = hf_list[self._anim_tick % len(hf_list)]
+
             comp = dt.compose_hero_frame(
                 body, head, armor, helmets, weapons,
                 hc, tier, h_row, w_row, bcol, wcol, wdx, wdy, pad=pad,
-                helmet_meta=self._helmet_meta,
+                helmet_meta=self._helmet_meta, hat_state=state, hat_col=h_col,
             )
             if custom_weap is not None and state not in ("read", "die"):
                 wsheet, wspec = custom_weap

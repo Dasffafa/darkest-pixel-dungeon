@@ -3,6 +3,7 @@ package com.egoal.darkestpixeldungeon.items.unclassified
 import com.egoal.darkestpixeldungeon.Dungeon
 import com.egoal.darkestpixeldungeon.actors.Actor
 import com.egoal.darkestpixeldungeon.actors.hero.Hero
+import com.egoal.darkestpixeldungeon.actors.mobs.Skeleton
 import com.egoal.darkestpixeldungeon.effects.CellEmitter
 import com.egoal.darkestpixeldungeon.effects.DashAfterImage
 import com.egoal.darkestpixeldungeon.effects.EarthStompEffect
@@ -36,6 +37,7 @@ import com.egoal.darkestpixeldungeon.effects.particles.WebParticle
 import com.egoal.darkestpixeldungeon.effects.particles.WindParticle
 import com.egoal.darkestpixeldungeon.effects.particles.WoolParticle
 import com.egoal.darkestpixeldungeon.items.Item
+import com.egoal.darkestpixeldungeon.levels.Level
 import com.egoal.darkestpixeldungeon.messages.M
 import com.egoal.darkestpixeldungeon.scenes.CellSelector
 import com.egoal.darkestpixeldungeon.scenes.GameScene
@@ -43,6 +45,7 @@ import com.egoal.darkestpixeldungeon.sprites.ItemSprite
 import com.egoal.darkestpixeldungeon.sprites.ItemSpriteSheet
 import com.watabou.noosa.particles.Emitter
 import com.watabou.utils.Bundle
+import com.watabou.utils.PathFinder
 
 class ParticleTesterItem @JvmOverloads constructor(
     private var presetId: String = PRESETS.first().id
@@ -112,6 +115,19 @@ class ParticleTesterItem @JvmOverloads constructor(
         const val AC_PLAY = "PLAY"
         private const val KEY_PRESET = "preset_id"
 
+        private fun findFreeCellNear(cell: Int): Int {
+            if (cell in Level.passable.indices && Level.passable[cell] && Actor.findChar(cell) == null) {
+                return cell
+            }
+            for (offset in PathFinder.NEIGHBOURS8) {
+                val c = cell + offset
+                if (c in Level.passable.indices && Level.passable[c] && Actor.findChar(c) == null) {
+                    return c
+                }
+            }
+            return -1
+        }
+
         private fun burst(id: String, title: String, color: Int, factory: Emitter.Factory, count: Int = 12): Preset =
             Preset(id, title, color) { cell ->
                 CellEmitter.get(cell).burst(factory, count)
@@ -146,9 +162,14 @@ class ParticleTesterItem @JvmOverloads constructor(
             burst("wind", "WindParticle", 0xBBDDFF, WindParticle.FACTORY, 12),
             burst("wool", "WoolParticle", 0xFFF5DD, WoolParticle.FACTORY, 12),
             Preset("undead_emerge", "UndeadEmergeEffect", 0x9933FF) { cell ->
-                val ch = Actor.findChar(cell)
-                if (ch != null) {
-                    UndeadEmergeEffect.emerge(ch)
+                val spawnPos = findFreeCellNear(cell)
+                if (spawnPos != -1) {
+                    val skeleton = Skeleton().apply {
+                        pos = spawnPos
+                        state = HUNTING
+                    }
+                    GameScene.add(skeleton)
+                    UndeadEmergeEffect.emerge(skeleton)
                 } else {
                     UndeadEmergeEffect.emergeAt(cell)
                 }

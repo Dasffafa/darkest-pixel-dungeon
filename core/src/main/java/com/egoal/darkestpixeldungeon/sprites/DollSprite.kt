@@ -38,6 +38,9 @@ class DollSprite : CharSprite() {
     private var helmetState = Int.MIN_VALUE
     private var currentHelmetRow = -1
     private var currentFrameIndex = 0
+    private var hatAnimKey = ""
+    private var hatAnimFrame = 0
+    private var hatAnimTimer = 0f
     private var weaponVisual: WeaponVisual = WeaponVisual.None
 
     init {
@@ -119,6 +122,9 @@ class DollSprite : CharSprite() {
             helmet.visible = false
             head.visible = true
         }
+        hatAnimKey = ""
+        hatAnimFrame = 0
+        hatAnimTimer = 0f
         syncComponentsFrame()
     }
 
@@ -136,8 +142,27 @@ class DollSprite : CharSprite() {
         currentFrameIndex = index
         if (head.visible) head.col(index)
         armor.col(index)
-        if (helmet.visible) helmet.col(helmet.resolveCol(currentHelmetRow, index))
+        if (helmet.visible) {
+            val anim = loadHelmetMeta().animFor(currentHelmetRow, stateName())
+            val hcol = if (anim != null && anim.frames.isNotEmpty()) {
+                anim.frames[hatAnimFrame.coerceIn(0, anim.frames.lastIndex)]
+            } else {
+                helmet.resolveCol(currentHelmetRow, index)
+            }
+            helmet.col(hcol)
+        }
         weapon.syncFrame(animationId(), curFrame)
+    }
+
+    private fun stateName(): String = when (curAnim) {
+        idle -> "idle"
+        run -> "run"
+        attack, stab, backstab, zap -> "attack"
+        operate -> "operate"
+        fly -> "fly"
+        read -> "read"
+        die -> "die"
+        else -> "idle"
     }
 
     private fun animationId(): Int = when (curAnim) {
@@ -235,8 +260,41 @@ class DollSprite : CharSprite() {
         super.update()
 
         updateHelmet()
+        updateHelmetAnim(Game.elapsed)
         refreshWeapon()
         weapon.updateAnim(Game.elapsed)
+    }
+
+    private fun updateHelmetAnim(elapsed: Float) {
+        if (!helmet.visible || currentHelmetRow < 0) return
+        val state = stateName()
+        val key = "$currentHelmetRow:$state"
+        val anim = loadHelmetMeta().animFor(currentHelmetRow, state)
+        if (key != hatAnimKey) {
+            hatAnimKey = key
+            hatAnimFrame = 0
+            hatAnimTimer = 0f
+            if (anim != null && anim.frames.isNotEmpty()) {
+                helmet.col(anim.frames[0])
+            }
+        }
+        if (anim == null || anim.frames.size <= 1 || anim.fps <= 0f) return
+        val delay = 1f / anim.fps
+        hatAnimTimer += elapsed
+        var changed = false
+        while (hatAnimTimer >= delay) {
+            hatAnimTimer -= delay
+            if (hatAnimFrame < anim.frames.lastIndex) {
+                hatAnimFrame++
+                changed = true
+            } else if (anim.looped) {
+                hatAnimFrame = 0
+                changed = true
+            }
+        }
+        if (changed) {
+            helmet.col(anim.frames[hatAnimFrame])
+        }
     }
 
     override fun updateAnimation() {
@@ -270,7 +328,29 @@ class DollSprite : CharSprite() {
     }
 
     override fun draw() {
-        super.draw()
+        if (head.visible) {
+            super.draw()
+        } else {
+            // Crop body's built-in head region (y < 7) when renderHead is disabled.
+            val savedFrame = frame()
+            val savedY = y
+            val tex = texture
+            if (tex != null && tex.height > 0) {
+                val cropped = com.watabou.utils.RectF(
+                        savedFrame.left,
+                        savedFrame.top + 7f / tex.height,
+                        savedFrame.right,
+                        savedFrame.bottom
+                )
+                frame(cropped)
+                y = savedY + 7f * scale.y
+                super.draw()
+                y = savedY
+                frame(savedFrame)
+            } else {
+                super.draw()
+            }
+        }
         // Sync transform & camera in draw() so PosTweener updates from this frame are reflected
         if (head.visible) {
             head.syncFrom(this)
@@ -279,11 +359,20 @@ class DollSprite : CharSprite() {
         armor.syncFrom(this)
         armor.draw()
         if (helmet.visible) {
-            helmet.syncFrom(this)
-            val off = loadHelmetMeta().offsetFor(currentHelmetRow, currentFrameIndex)
-            helmet.x += off[0] * (if (flipHorizontal) -1f else 1f)
-            helmet.y += off[1]
-            helmet.draw()
+            val follow = BODY_HEAD_FOLLOW.getOrNull(currentFrameIndex)
+            val state = stateName()
+            val hatAnim = loadHelmetMeta().animFor(currentHelmetRow, state)
+            if (follow != null || (state == "die" && hatAnim != null)) {
+                helmet.syncFrom(this)
+                val shouldFlip = if (follow?.flipH == true) !flipHorizontal else flipHorizontal
+                helmet.syncFlip(shouldFlip)
+                val off = loadHelmetMeta().offsetFor(currentHelmetRow, currentFrameIndex)
+                val fdx = follow?.dx ?: 0f
+                val fdy = follow?.dy ?: 0f
+                helmet.x += (off[0] + fdx) * (if (flipHorizontal) -1f else 1f)
+                helmet.y += off[1] + fdy
+                helmet.draw()
+            }
         }
         weapon.drawLayer(curFrame)
     }
@@ -789,11 +878,45 @@ class DollSprite : CharSprite() {
         private val customWeaponSpecs = HashMap<String, CustomWeaponSpec?>()
         private var cachedHelmetMeta: HelmetMeta? = null
 
+        data class HeadFollow(val dx: Float, val dy: Float, val flipH: Boolean)
+
+        // Mirrors dev/doll_tool.py BODY_HEAD_FOLLOW; null hides helmet on death frames 8..12 unless hat defines a 'die' anim.
+        private val BODY_HEAD_FOLLOW = arrayOf(
+                HeadFollow(0f, 0f, false),   // 0: idle 0
+                HeadFollow(0f, 0f, true),    // 1: idle 1 (head-turn mirrored)
+                HeadFollow(0f, 0f, false),   // 2: run 0
+                HeadFollow(0f, 0f, false),   // 3: run 1
+                HeadFollow(0f, 1f, false),   // 4: run 2
+                HeadFollow(0f, 0f, false),   // 5: run 3
+                HeadFollow(0f, 0f, false),   // 6: run 4
+                HeadFollow(0f, 1f, false),   // 7: run 5
+                null,                        // 8: die 0
+                null,                        // 9: die 1
+                null,                        // 10: die 2
+                null,                        // 11: die 3
+                null,                        // 12: die 4
+                HeadFollow(-1f, 0f, false),  // 13: attack 0
+                HeadFollow(0f, 0f, false),   // 14: attack 1
+                HeadFollow(1f, 0f, false),   // 15: attack 2
+                HeadFollow(0f, 0f, false),   // 16: operate 0
+                HeadFollow(0f, 0f, false),   // 17: operate 1
+                HeadFollow(0f, 0f, false),   // 18: fly 0
+                HeadFollow(0f, 1f, false),   // 19: read 0
+                HeadFollow(0f, 0f, false)    // 20: read 1
+        )
+
+        class HelmetAnim(
+                val frames: IntArray,
+                val fps: Float,
+                val looped: Boolean
+        )
+
         class HelmetRowMeta(
                 val offset: FloatArray?,
                 val frameDeltas: Map<Int, FloatArray>,
                 val frameOffsets: Map<Int, FloatArray>,
-                val renderHead: Boolean? = null
+                val renderHead: Boolean? = null,
+                val animations: Map<String, HelmetAnim> = emptyMap()
         )
 
         class HelmetMeta(
@@ -804,6 +927,12 @@ class DollSprite : CharSprite() {
         ) {
             fun renderHeadFor(row: Int, fallback: Boolean = true): Boolean {
                 return rows[row]?.renderHead ?: fallback
+            }
+
+            fun animFor(row: Int, state: String): HelmetAnim? {
+                val anims = rows[row]?.animations ?: return null
+                if (anims.isEmpty()) return null
+                return if (state == "die") anims["die"] else anims[state] ?: anims["idle"]
             }
 
             private fun mirrorIfHeadTurn(base: FloatArray, frameIdx: Int): FloatArray {
@@ -846,6 +975,21 @@ class DollSprite : CharSprite() {
             return map
         }
 
+        private fun parseHelmetAnims(node: JsonValue?): Map<String, HelmetAnim> {
+            val map = HashMap<String, HelmetAnim>()
+            var c = node?.child
+            while (c != null) {
+                val frames = c.get("frames")?.asIntArray()
+                if (frames != null && frames.isNotEmpty()) {
+                    val fps = c.getFloat("fps", 8f)
+                    val looped = c.getBoolean("looped", c.name != "attack" && c.name != "die")
+                    map[c.name] = HelmetAnim(frames, fps, looped)
+                }
+                c = c.next
+            }
+            return map
+        }
+
         fun loadHelmetMeta(): HelmetMeta {
             cachedHelmetMeta?.let { return it }
             val fallbackDef = floatArrayOf(1f, -1f)
@@ -864,7 +1008,8 @@ class DollSprite : CharSprite() {
                         val rDeltas = parseFrameOffsetMap(rNode.get("frameDeltas"))
                         val rFrames = parseFrameOffsetMap(rNode.get("frameOffsets"))
                         val rRenderHead = if (rNode.has("renderHead")) rNode.getBoolean("renderHead", true) else null
-                        rowsMap[rowId] = HelmetRowMeta(rOff, rDeltas, rFrames, rRenderHead)
+                        val rAnims = parseHelmetAnims(rNode.get("animations"))
+                        rowsMap[rowId] = HelmetRowMeta(rOff, rDeltas, rFrames, rRenderHead, rAnims)
                     }
                     rNode = rNode.next
                 }

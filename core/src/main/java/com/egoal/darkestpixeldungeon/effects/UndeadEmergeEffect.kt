@@ -10,15 +10,18 @@ import com.egoal.darkestpixeldungeon.levels.lighting.LightSource
 import com.egoal.darkestpixeldungeon.sprites.CharSprite
 import com.watabou.gltextures.SmartTexture
 import com.watabou.gltextures.TextureCache
+import com.watabou.glwrap.Matrix
 import com.watabou.noosa.Game
 import com.watabou.noosa.Group
 import com.watabou.noosa.Image
+import com.watabou.noosa.TextureFilm
 import com.watabou.noosa.particles.PixelParticle
 import com.watabou.utils.ColorMath
 import com.watabou.utils.Random
 import com.watabou.utils.RectF
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -211,39 +214,69 @@ class UndeadEmergeEffect private constructor(
         private val duration: Float
     ) : Image(ringTexture()) {
         private var elapsed = 0f
+        private val spinSpeed = Random.Float(340f, 520f) * if (Random.Int(2) == 0) 1f else -1f
 
         init {
             origin.set(width / 2f, height / 2f)
             hardlight(rgb)
             x = cx - width / 2f
             y = cy - height / 2f
+            angle = Random.Float(360f)
             scale.set(0.22f, 0.12f)
             alpha(0.92f)
         }
 
+        override fun updateMatrix() {
+            Matrix.setIdentity(matrix)
+            Matrix.translate(matrix, x, y)
+            if (origin.x != 0f || origin.y != 0f) {
+                Matrix.translate(matrix, origin.x, origin.y)
+            }
+            // 先缩放压扁为地面椭圆，再在其局部平面内旋转，避免椭圆在屏幕空间斜着摇晃
+            if (scale.x != 1f || scale.y != 1f) {
+                Matrix.scale(matrix, scale.x, scale.y)
+            }
+            if (angle != 0f) {
+                Matrix.rotate(matrix, angle)
+            }
+            if (origin.x != 0f || origin.y != 0f) {
+                Matrix.translate(matrix, -origin.x, -origin.y)
+            }
+        }
+
         override fun update() {
             super.update()
-            elapsed += Game.elapsed
+            val dt = Game.elapsed
+            elapsed += dt
+            angle += spinSpeed * dt
             val t = min(1f, elapsed / duration)
             val ease = 1f - (1f - t) * (1f - t)
             val baseSize = max(1f, width)
             val s = (4f + targetRadius * 2f * ease) / baseSize
             scale.set(s, s * 0.55f)
-            alpha((1f - t) * 0.85f)
+            alpha((1f - t) * 0.88f)
             if (t >= 1f) killAndErase()
         }
     }
 
     /**
-     * 移植自 `shadow0Shock`：加色柔光能量团，初速高并受强阻尼迅速减速收缩。
+     * 移植自 `shadow0Shock` / `earth0ShockBrown`（`motion = 2`）：
+     * 加色柔光能量团，围绕脚底中心高速公转并随强阻尼向外甩开收拢。
      */
     class ShadowShockParticle : Image(softDiscTexture()) {
         private var lifespan = 0.5f
         private var left = 0.5f
         private var startSize = 6f
         private var endSize = 1.5f
-        private var vx = 0f
-        private var vy = 0f
+        private var centerX = 0f
+        private var centerY = 0f
+        private var orbitAngle = 0f
+        private var orbitRadius = 0f
+        private var radialSpeed = 0f
+        private var angularSpeed = 0f
+        private var zOffset = 0f
+        private var vz = 0f
+        private var spinSpeed = 0f
         private var delay = 0f
         private var startColor = DEFAULT_COLOR
         private var endColor = 0x330066
@@ -254,26 +287,37 @@ class UndeadEmergeEffect private constructor(
 
         fun reset(cx: Float, cy: Float, color: Int) {
             revive()
+            centerX = cx
+            centerY = cy
             startColor = ColorMath.interpolate(color, 0xCC66FF, Random.Float(0f, 0.35f))
             endColor = ColorMath.interpolate(color, 0x2A0055, 0.65f)
             hardlight(startColor)
 
             startSize = Random.Float(5.5f, 9.5f)
             endSize = Random.Float(1.2f, 2.2f)
-            lifespan = Random.Float(0.28f, 0.68f)
+            lifespan = Random.Float(0.30f, 0.72f)
             left = lifespan
             delay = Random.Float(0f, 0.05f)
 
-            val angle = Random.Float((PI * 2.0).toFloat())
-            val spd = Random.Float(28f, 52f)
-            vx = cos(angle) * spd
-            vy = sin(angle) * spd * 0.55f - Random.Float(6f, 16f)
+            orbitAngle = Random.Float((PI * 2.0).toFloat())
+            orbitRadius = Random.Float(0.5f, 2.2f)
+            radialSpeed = Random.Float(46f, 78f)
+            val dir = if (Random.Int(2) == 0) 1f else -1f
+            angularSpeed = Random.Float(9.5f, 15.5f) * dir
+            zOffset = 0f
+            vz = Random.Float(4f, 14f)
+            spinSpeed = Random.Float(180f, 360f) * dir
+            angle = Random.Float(360f)
 
-            x = cx - width / 2f
-            y = cy - height / 2f
+            updateOrbitPosition()
             val s = startSize / max(1f, width)
             scale.set(s)
             alpha(0.85f)
+        }
+
+        private fun updateOrbitPosition() {
+            x = centerX + cos(orbitAngle) * orbitRadius - width / 2f
+            y = centerY + sin(orbitAngle) * orbitRadius * 0.55f - zOffset - height / 2f
         }
 
         override fun update() {
@@ -289,19 +333,25 @@ class UndeadEmergeEffect private constructor(
                 return
             }
 
-            // 强阻尼减速 + 轻微上浮
-            val damp = Math.pow(0.04, dt.toDouble()).toFloat()
-            vx *= damp
-            vy = vy * damp - 8f * dt
-            x += vx * dt
-            y += vy * dt
+            // motion = 2：强阻尼径向甩开 + 持续围绕脚底高速公转 + 轻微上浮
+            val radialDamp = Math.pow(0.025, dt.toDouble()).toFloat()
+            val angularDamp = Math.pow(0.32, dt.toDouble()).toFloat()
+            radialSpeed *= radialDamp
+            angularSpeed *= angularDamp
+            orbitRadius += radialSpeed * dt
+            orbitAngle += angularSpeed * dt
+            zOffset += vz * dt
+            vz = max(0f, vz - 12f * dt)
+            angle += spinSpeed * dt
+
+            updateOrbitPosition()
 
             val p = 1f - left / lifespan
             val curSize = startSize + (endSize - startSize) * p
             val s = curSize / max(1f, width)
             scale.set(s)
             hardlight(ColorMath.interpolate(startColor, endColor, p))
-            alpha((1f - p * p) * 0.8f)
+            alpha((1f - p * p) * 0.85f)
         }
     }
 
@@ -424,9 +474,10 @@ class UndeadEmergeEffect private constructor(
     }
 
     /**
-     * 移植自 `burrowrock1/2` + `physobjground`：临时 8x8 棕色岩石贴图，带重力抛物线、旋转、落地弹跳与滞留淡出。
+     * 临时使用 `tmp_earth_rocks.png`（`burrowrock1/2` 与 `earthbit`/`spikebit`）：
+     * 带重力抛物线、旋转、落地弹跳与滞留淡出。
      */
-    class BurrowRockParticle : Image(burrowRockTexture()) {
+    class BurrowRockParticle : Image() {
         private var floorY = 0f
         private var settled = false
         private var vx = 0f
@@ -435,23 +486,30 @@ class UndeadEmergeEffect private constructor(
         private var left = 1.4f
 
         init {
+            texture(ROCK_TEX_PATH)
+            frame(rockFilm().get(0))
             origin.set(width / 2f, height / 2f)
         }
 
-        fun reset(cx: Float, cy: Float) {
+        @JvmOverloads
+        fun reset(cx: Float, cy: Float, isStomp: Boolean = false) {
             revive()
+            val frameIdx = if (isStomp) 2 + Random.Int(4) else Random.Int(2)
+            frame(rockFilm().get(frameIdx))
+            origin.set(width / 2f, height / 2f)
+
             x = cx + Random.Float(-3f, 3f) - width / 2f
             y = cy - Random.Float(0f, 2f) - height / 2f
             floorY = cy + Random.Float(-1.5f, 3f) - height / 2f
             settled = false
 
-            val s = Random.Float(0.65f, 1.05f)
+            val s = Random.Float(0.45f, 0.65f)
             scale.set(s)
-            hardlight(ColorMath.interpolate(0x7A5432, 0x563A20, Random.Float(0f, 1f)))
+            resetColor()
             left = Random.Float(1.0f, 1.8f)
 
-            vx = Random.Float(-36f, 36f)
-            vy = Random.Float(-62f, -28f)
+            vx = Random.Float(-38f, 38f)
+            vy = Random.Float(-64f, -30f)
             angVel = Random.Float(-360f, 360f)
             angle = Random.Float(360f)
             alpha(1f)
@@ -496,32 +554,21 @@ class UndeadEmergeEffect private constructor(
     }
 
     companion object {
-        private const val RING_TEX_KEY = "dpd_emerge_ring_tex"
+        private const val RING_TEX_KEY = "dpd_emerge_ring_tex_v2"
         private const val DISC_TEX_KEY = "dpd_emerge_disc_tex"
-        private const val BURROW_ROCK_TEX_KEY = "dpd_burrow_rock_tex"
+        private const val ROCK_TEX_PATH = "particles/earth_rocks.png"
         private const val DEFAULT_COLOR = 0x9933FF
+        private var cachedRockTex: SmartTexture? = null
+        private var cachedRockFilm: TextureFilm? = null
 
-        internal fun burrowRockTexture(): SmartTexture {
-            if (!TextureCache.contains(BURROW_ROCK_TEX_KEY)) {
-                val size = 8
-                val pix = Pixmap(size, size, Pixmap.Format.RGBA8888)
-                for (y in 0 until size) {
-                    for (x in 0 until size) {
-                        val isBorder = x == 0 || y == 0 || x == size - 1 || y == size - 1
-                        val isHighlight = (x == 1 && y in 1..2) || (y == 1 && x in 1..2)
-                        when {
-                            isBorder -> pix.setColor(0.38f, 0.24f, 0.13f, 1f)
-                            isHighlight -> pix.setColor(0.68f, 0.48f, 0.30f, 1f)
-                            else -> pix.setColor(0.54f, 0.36f, 0.21f, 1f)
-                        }
-                        pix.drawPixel(x, y)
-                    }
-                }
-                val tex = SmartTexture(pix)
-                pix.dispose()
-                TextureCache.add(BURROW_ROCK_TEX_KEY, tex)
+        private fun rockFilm(): TextureFilm {
+            val tex = TextureCache.get(ROCK_TEX_PATH)
+            val current = cachedRockFilm
+            if (current != null && cachedRockTex === tex) {
+                return current
             }
-            return TextureCache.get(BURROW_ROCK_TEX_KEY)
+            cachedRockTex = tex
+            return TextureFilm(tex, 10, 10).also { cachedRockFilm = it }
         }
 
         internal fun ringTexture(): SmartTexture {
@@ -534,13 +581,17 @@ class UndeadEmergeEffect private constructor(
                         val dx = (x - half) / half
                         val dy = (y - half) / half
                         val d = sqrt(dx * dx + dy * dy)
-                        val band = max(0f, 1f - abs(d - 0.78f) / 0.22f)
-                        pix.setColor(1f, 1f, 1f, band * band)
+                        val theta = atan2(dy, dx)
+                        // 3 段螺旋拖尾弧，配合旋转产生明显的旋涡感（shape=11 whirl）
+                        val phase = ((theta * 3f / (2f * PI.toFloat())) + 3f) % 1f
+                        val arcTail = phase * phase
+                        val band = max(0f, 1f - abs(d - 0.76f) / 0.22f)
+                        val a = band * band * (0.28f + 0.72f * arcTail)
+                        pix.setColor(1f, 1f, 1f, min(1f, a))
                         pix.drawPixel(x, y)
                     }
                 }
                 val tex = SmartTexture(pix)
-                pix.dispose()
                 TextureCache.add(RING_TEX_KEY, tex)
             }
             return TextureCache.get(RING_TEX_KEY)
@@ -562,7 +613,6 @@ class UndeadEmergeEffect private constructor(
                     }
                 }
                 val tex = SmartTexture(pix)
-                pix.dispose()
                 TextureCache.add(DISC_TEX_KEY, tex)
             }
             return TextureCache.get(DISC_TEX_KEY)

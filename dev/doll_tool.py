@@ -69,7 +69,7 @@ HEAD_OFFSETS: List[Optional[Tuple[int, int, bool]]] = [
     (0, 0, False),   # 16: operate 0
     (0, 0, False),   # 17: operate 1
     (0, 0, False),   # 18: fly 0
-    (0, 0, False),   # 19: read 0
+    (0, 1, False),   # 19: read 0
     (0, 0, False),   # 20: read 1
 ]
 
@@ -168,6 +168,46 @@ def helmet_render_head(meta: Optional[Dict], row: Optional[int]) -> bool:
     return True
 
 
+# Runtime per-body-frame head follow (dx, dy, flip_h) applied on top of helmet_offset.
+# None hides the helmet (death frames 8..12 unless the hat defines an explicit 'die' animation).
+BODY_HEAD_FOLLOW: List[Optional[Tuple[int, int, bool]]] = [
+    (0, 0, False),   # 0: idle 0
+    (0, 0, True),    # 1: idle 1 (head-turn mirrored; 1-dx handled by mirror_if_head_turn)
+    (0, 0, False),   # 2: run 0
+    (0, 0, False),   # 3: run 1
+    (0, 1, False),   # 4: run 2
+    (0, 0, False),   # 5: run 3
+    (0, 0, False),   # 6: run 4
+    (0, 1, False),   # 7: run 5
+    None,            # 8: die 0
+    None,            # 9: die 1
+    None,            # 10: die 2
+    None,            # 11: die 3
+    None,            # 12: die 4
+    (-1, 0, False),  # 13: attack 0
+    (0, 0, False),   # 14: attack 1
+    (1, 0, False),   # 15: attack 2
+    (0, 0, False),   # 16: operate 0
+    (0, 0, False),   # 17: operate 1
+    (0, 0, False),   # 18: fly 0
+    (0, 1, False),   # 19: read 0
+    (0, 0, False),   # 20: read 1
+]
+
+
+def helmet_anim_for(meta: Optional[Dict], row: Optional[int], state: str) -> Optional[Dict]:
+    if row is None:
+        return None
+    if meta is None:
+        meta = load_helmet_meta()
+    anims = meta.get("rows", {}).get(str(row), {}).get("animations", {})
+    if not anims:
+        return None
+    if state == "die":
+        return anims.get("die")
+    return anims.get(state) or anims.get("idle")
+
+
 def compose_hero_frame(
     body: Image.Image,
     head: Image.Image,
@@ -184,21 +224,39 @@ def compose_hero_frame(
     weap_dy: int = 0,
     pad: int = 8,
     helmet_meta: Optional[Dict] = None,
+    hat_state: str = "idle",
+    hat_col: Optional[int] = None,
 ) -> Image.Image:
     """Compose a single hero frame on a padded canvas using DollSprite's exact math."""
     canvas = Image.new("RGBA", (FRAME_W + pad * 2, FRAME_H + pad * 2), (0, 0, 0, 0))
-    canvas.alpha_composite(crop_cell(body, 0, body_col), (pad, pad))
+    body_cell = crop_cell(body, 0, body_col)
     show_head = True
     if helmets is not None and helmet_row is not None and (helmet_row + 1) * FRAME_H <= helmets.height:
         show_head = helmet_render_head(helmet_meta, helmet_row)
     if show_head:
+        canvas.alpha_composite(body_cell, (pad, pad))
         canvas.alpha_composite(crop_cell(head, hero_class_idx, body_col), (pad, pad))
+    else:
+        canvas.alpha_composite(body_cell.crop((0, 7, FRAME_W, FRAME_H)), (pad, pad + 7))
     canvas.alpha_composite(crop_cell(armor, armor_row(hero_class_idx, tier), body_col), (pad, pad))
 
     if helmets is not None and helmet_row is not None:
         if (helmet_row + 1) * FRAME_H <= helmets.height:
-            hx, hy = helmet_offset(helmet_meta, helmet_row, body_col)
-            paste_with_offset(canvas, crop_cell(helmets, helmet_row, body_col), pad + hx, pad + hy)
+            follow = BODY_HEAD_FOLLOW[body_col] if 0 <= body_col < len(BODY_HEAD_FOLLOW) else (0, 0, False)
+            hat_anim = helmet_anim_for(helmet_meta, helmet_row, hat_state)
+            if follow is not None or (hat_state == "die" and hat_anim is not None):
+                if hat_col is not None:
+                    hcol = hat_col
+                elif hat_anim and hat_anim.get("frames"):
+                    hcol = hat_anim["frames"][0]
+                else:
+                    hcol = 0
+                hat_cell = crop_cell(helmets, helmet_row, hcol)
+                if follow is not None and follow[2]:
+                    hat_cell = ImageOps.mirror(hat_cell)
+                hx, hy = helmet_offset(helmet_meta, helmet_row, body_col)
+                hdx, hdy = (follow[0], follow[1]) if follow else (0, 0)
+                paste_with_offset(canvas, hat_cell, pad + hx + hdx, pad + hy + hdy)
 
     if weapons is not None and weapon_row is not None and weap_col is not None:
         if (weapon_row + 1) * WEAP_H <= weapons.height:
@@ -285,26 +343,14 @@ def cmd_guide(args: argparse.Namespace) -> None:
 
 def cmd_hat(args: argparse.Namespace) -> None:
     src = Image.open(args.input).convert("RGBA")
-    src_frames = max(1, src.width // FRAME_W)
+    src_frames = max(1, min(NUM_FRAMES, src.width // FRAME_W))
     if src.height < FRAME_H:
         raise ValueError(f"Input height {src.height} < {FRAME_H}")
 
     row_img = Image.new("RGBA", (SHEET_W, FRAME_H), (0, 0, 0, 0))
-    for col in range(NUM_FRAMES):
-        if src_frames >= NUM_FRAMES:
-            # Already a full 21-frame strip: copy each frame as-is
-            hat_frame = crop_cell(src, 0, col)
-            paste_with_offset(row_img, hat_frame, col * FRAME_W, 0)
-            continue
-        transform = HEAD_OFFSETS[col]
-        if transform is None:
-            continue
-        dx, dy, flip_h = transform
-        src_idx = col % src_frames if src_frames > 1 else 0
-        hat_frame = crop_cell(src, 0, src_idx)
-        if flip_h:
-            hat_frame = ImageOps.mirror(hat_frame)
-        paste_with_offset(row_img, hat_frame, col * FRAME_W + dx, dy)
+    for col in range(src_frames):
+        hat_frame = crop_cell(src, 0, col)
+        paste_with_offset(row_img, hat_frame, col * FRAME_W, 0)
 
     sheet_path = Path(args.sheet)
     if sheet_path.exists():

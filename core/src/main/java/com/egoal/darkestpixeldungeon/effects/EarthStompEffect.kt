@@ -36,7 +36,7 @@ class EarthStompEffect private constructor(cell: Int, color: Int) : Group() {
         }
         for (i in 0 until 9) {
             (dustGroup.recycle(UndeadEmergeEffect.BurrowRockParticle::class.java) as UndeadEmergeEffect.BurrowRockParticle)
-                .reset(cx, cy)
+                .reset(cx, cy, isStomp = true)
         }
 
         for (i in 0 until 18) {
