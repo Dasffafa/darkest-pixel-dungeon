@@ -28,6 +28,7 @@ import com.egoal.darkestpixeldungeon.actors.Actor
 import com.egoal.darkestpixeldungeon.actors.Char
 import com.egoal.darkestpixeldungeon.actors.hero.Hero
 import com.egoal.darkestpixeldungeon.actors.blobs.Blob
+import com.egoal.darkestpixeldungeon.levels.tiled.TiledLayerData
 import com.egoal.darkestpixeldungeon.actors.blobs.WellWater
 import com.egoal.darkestpixeldungeon.actors.buffs.*
 import com.egoal.darkestpixeldungeon.actors.hero.perks.Ease
@@ -111,7 +112,12 @@ abstract class Level : Bundlable {
     var blobs = HashMap<Class<out Blob>, Blob>()
     var plants = SparseArray<Plant>()
     var traps = SparseArray<Trap>()
-    var customTiles = HashSet<CustomTileVisual>()
+    var customTiles = LinkedHashSet<CustomTileVisual>()
+    var customWalls = LinkedHashSet<CustomTileVisual>()
+    var tiledLayers = ArrayList<TiledLayerData>()
+    internal var customLosBlocking: BooleanArray? = null
+
+    val usesTiledVisuals: Boolean get() = tiledLayers.isNotEmpty()
     var luminaries = HashSet<Luminary>()
     val lightMap = LightMap()
     // TheCatist: 光照的脏加载，也许是光照系统导致了游戏的卡顿，只在发光体移动的时候重新渲染LightMap
@@ -210,6 +216,8 @@ abstract class Level : Bundlable {
             plants.clear()
             traps.clear()
             customTiles.clear()
+            customWalls.clear()
+            tiledLayers.clear()
             luminaries.clear()
 
             Generator.resetCategoryProbs()
@@ -280,7 +288,9 @@ abstract class Level : Bundlable {
         blobs = HashMap()
         plants = SparseArray()
         traps = SparseArray()
-        customTiles = HashSet()
+        customTiles = LinkedHashSet()
+        customWalls = LinkedHashSet()
+        tiledLayers = ArrayList()
 
         map = bundle.getIntArray(MAP)
 
@@ -330,6 +340,12 @@ abstract class Level : Bundlable {
             customTiles.add(vis)
         }
 
+        collection = bundle.getCollection(CUSTOM_WALLS)
+        for (p in collection) {
+            val vis = p as CustomTileVisual
+            customWalls.add(vis)
+        }
+
 
         mobs.addAll(bundle.getCollection(MOBS).mapNotNull { it as Mob? })
 
@@ -339,7 +355,17 @@ abstract class Level : Bundlable {
             blobs[blob.javaClass] = blob
         }
 
+        if (bundle.contains(TILED_LAYERS)) {
+            for (b in bundle.getCollection(TILED_LAYERS)) {
+                (b as? TiledLayerData)?.let { tiledLayers.add(it) }
+            }
+        }
         feeling = bundle.getEnum(FEELING, Feeling::class.java)
+        customLosBlocking = if (bundle.contains(CUSTOM_LOS_BLOCKING)) {
+            bundle.getBooleanArray(CUSTOM_LOS_BLOCKING)
+        } else {
+            null
+        }
 
         buildFlagMaps()
         cleanWalls()
@@ -362,9 +388,12 @@ abstract class Level : Bundlable {
         bundle.put(PRIZE_TRAP_COUNT, prizeTrapCount)
         bundle.put(PRIZE_ROLLS, prizeRolls)
         bundle.put(CUSTOM_TILES, customTiles)
+        bundle.put(CUSTOM_WALLS, customWalls)
+        if (tiledLayers.isNotEmpty()) bundle.put(TILED_LAYERS, tiledLayers)
         bundle.put(MOBS, mobs)
         bundle.put(BLOBS, blobs.values)
         bundle.put(FEELING, feeling)
+        customLosBlocking?.let { bundle.put(CUSTOM_LOS_BLOCKING, it) }
     }
 
     fun tunnelTile(): Int {
@@ -400,6 +429,16 @@ abstract class Level : Bundlable {
     protected abstract fun createMobs()
 
     protected abstract fun createItems()
+
+    internal fun resizeMap(w: Int, h: Int) {
+        if (width == w && height == h && length == w * h) return
+        width = w
+        height = h
+        length = w * h
+        map = IntArray(length) { Terrain.WALL }
+        visited = BooleanArray(length)
+        mapped = BooleanArray(length)
+    }
 
     fun loadMapDataFromFile(mapfile: String): Boolean {
         val br = com.badlogic.gdx.Gdx.files.internal(mapfile).reader("UTF-8").buffered()
@@ -504,7 +543,9 @@ abstract class Level : Bundlable {
     fun findMob(filter: (Mob) -> Boolean): Mob? = mobs.find(filter)
 
     private fun respawnTime(): Float = when (Statistics.Clock.state) {
-        Statistics.ClockTime.State.Day -> 50f
+        Statistics.ClockTime.State.Dawn,
+        Statistics.ClockTime.State.Day,
+        Statistics.ClockTime.State.Dusk -> 50f
         Statistics.ClockTime.State.Night -> 40f
         Statistics.ClockTime.State.MidNight -> 35f
     }
@@ -626,6 +667,11 @@ abstract class Level : Bundlable {
             avoid[i] = flags and Terrain.AVOID != 0
             water[i] = flags and Terrain.LIQUID != 0
             pit[i] = flags and Terrain.PIT != 0
+        }
+
+        val customLos = customLosBlocking
+        if (customLos != null && customLos.size == length()) {
+            System.arraycopy(customLos, 0, losBlocking, 0, length())
         }
 
         addSceneLuminaries()
@@ -1348,6 +1394,9 @@ abstract class Level : Bundlable {
         private const val PRIZE_ROLLS = "prize_rolls"
         const val MAX_PRIZE_TRAPS = 8
         private const val CUSTOM_TILES = "customTiles"
+        private const val CUSTOM_WALLS = "customWalls"
+        private const val TILED_LAYERS = "tiledLayers"
+        private const val CUSTOM_LOS_BLOCKING = "customLosBlocking"
         private const val MOBS = "mobs"
         private const val BLOBS = "blobs"
         private const val FEELING = "feeling"

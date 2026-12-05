@@ -37,6 +37,8 @@ import com.egoal.darkestpixeldungeon.input.DPDKeyBindings;
 import com.egoal.darkestpixeldungeon.items.bags.SeedPouch;
 import com.egoal.darkestpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.egoal.darkestpixeldungeon.levels.RegularLevel;
+import com.egoal.darkestpixeldungeon.levels.tiled.TiledLayerData;
+import com.egoal.darkestpixeldungeon.levels.tiled.TiledLayerTilemap;
 import com.egoal.darkestpixeldungeon.plants.Plant;
 import com.egoal.darkestpixeldungeon.sprites.CharSprite;
 import com.egoal.darkestpixeldungeon.sprites.DiscardedItemSprite;
@@ -146,6 +148,7 @@ public class GameScene extends PixelScene {
 
   private Group terrain;
   private Group customTiles;
+  private Group customWalls;
   private Group levelVisuals;
   private Group ripples;
   private Group plants;
@@ -213,7 +216,18 @@ public class GameScene extends PixelScene {
     terrain.add(water);
 
     tiles = new DungeonTilemap();
+    if (Dungeon.INSTANCE.getLevel().getUsesTiledVisuals()) {
+      tiles.visible = false;
+    }
     terrain.add(tiles);
+
+    if (Dungeon.INSTANCE.getLevel().getUsesTiledVisuals()) {
+      for (TiledLayerData layerData : Dungeon.INSTANCE.getLevel().getTiledLayers()) {
+        if (!layerData.getOverhang()) {
+          terrain.add(new TiledLayerTilemap(layerData));
+        }
+      }
+    }
 
     ripples = new Group();
     terrain.add(ripples);
@@ -281,6 +295,19 @@ public class GameScene extends PixelScene {
     for (Blob blob : Dungeon.INSTANCE.getLevel().getBlobs().values()) {
       blob.setEmitter(null);
       addBlobSprite(blob);
+    }
+
+    customWalls = new Group();
+    filteredMap.add(customWalls);
+    if (Dungeon.INSTANCE.getLevel().getUsesTiledVisuals()) {
+      for (TiledLayerData layerData : Dungeon.INSTANCE.getLevel().getTiledLayers()) {
+        if (layerData.getOverhang()) {
+          customWalls.add(new TiledLayerTilemap(layerData));
+        }
+      }
+    }
+    for (CustomTileVisual visual : Dungeon.INSTANCE.getLevel().getCustomWalls()) {
+      addCustomWall(visual.create());
     }
 
     fog = new FogOfWar(Dungeon.INSTANCE.getLevel().width(), Dungeon.INSTANCE.getLevel().height());
@@ -848,6 +875,10 @@ public class GameScene extends PixelScene {
 
   public void addCustomTile(CustomTileVisual visual) {
     customTiles.add(visual.create());
+  }
+
+  public void addCustomWall(CustomTileVisual visual) {
+    customWalls.add(visual.create());
   }
 
   private synchronized void addHeapSprite(Heap heap) {

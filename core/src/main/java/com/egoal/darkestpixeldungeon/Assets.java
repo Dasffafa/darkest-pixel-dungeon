@@ -130,6 +130,8 @@ public class Assets {
     public static final String TILES_SEWERS = LEVELS + "tiles0.png";
     public static final String TILES_PRISON = LEVELS + "tiles1.png";
     public static final String TILES_CAVES = LEVELS + "tiles2.png";
+    public static final String TILES_WARRIOR_QUEST = LEVELS + "tiles_warrior_quest.png";
+    public static final String CAVE_CLASSIC = LEVELS + "cave_classic.png";
     public static final String TILES_CITY = LEVELS + "tiles3.png";
     public static final String TILES_HALLS = LEVELS + "tiles4.png";
 
@@ -140,6 +142,7 @@ public class Assets {
     public static final String WATER_CAVES = LEVELS + "water2.png";
     public static final String WATER_CITY = LEVELS + "water3.png";
     public static final String WATER_HALLS = LEVELS + "water4.png";
+    public static final String WATER_NOTHING = LEVELS + "water_nothing.png";
 
     // traps
     public static final String TRAPS = LEVELS + "traps.png";
