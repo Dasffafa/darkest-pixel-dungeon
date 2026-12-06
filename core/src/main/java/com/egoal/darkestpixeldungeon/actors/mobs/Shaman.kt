@@ -62,7 +62,7 @@ class Shaman : Mob(), Callback {
             return super.doAttack(enemy)
         else {
 
-            val visible = Level.fieldOfView[pos] || Level.fieldOfView[enemy.pos]
+            val visible = Dungeon.isBallisticaVisible(pos, enemy.pos, Ballistica.MAGIC_BOLT)
             if (visible) {
                 sprite.zap(enemy.pos)
             }

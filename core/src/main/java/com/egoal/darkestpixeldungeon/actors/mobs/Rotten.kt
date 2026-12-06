@@ -44,7 +44,7 @@ class Rotten : Mob(), Callback {
         if (Dungeon.level.distance(pos, enemy.pos) <= 1)
             return super.doAttack(enemy)
 
-        val visible = Level.fieldOfView[pos] || Level.fieldOfView[enemy.pos]
+        val visible = Dungeon.isBallisticaVisible(pos, enemy.pos, Ballistica.MAGIC_BOLT)
 
         if (visible) {
             sprite.zap(enemy.pos)

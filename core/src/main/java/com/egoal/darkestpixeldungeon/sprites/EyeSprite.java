@@ -103,11 +103,12 @@ public class EyeSprite extends MobSprite {
     super.onComplete(anim);
 
     if (anim == getZap()) {
-      if (parent != null && (Dungeon.INSTANCE.getVisible()[getCh().getPos()] || Dungeon.INSTANCE.getVisible()[zapPos])) {
+      Eye eye = (Eye) getCh();
+      if (parent != null && (eye.isBeamVisible() || Dungeon.INSTANCE.getVisible()[eye.getPos()] || Dungeon.INSTANCE.getVisible()[zapPos])) {
         parent.add(new Beam.DeathRay(center(), DungeonTilemap
                 .tileCenterToWorld(zapPos)));
       }
-      ((Eye) getCh()).deathGaze();
+      eye.deathGaze();
       getCh().next();
     } else if (anim == getDie()) {
       chargeParticles.killAndErase();

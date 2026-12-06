@@ -99,7 +99,7 @@ class Eye : Mob() {
 
             spend(attackDelay())
 
-            if (Dungeon.visible[pos]) {
+            if (isBeamVisible()) {
                 sprite.zap(beam!!.collisionPos)
                 return false
             } else {
@@ -114,6 +114,11 @@ class Eye : Mob() {
         if (beamCharged) dmg.scale(.25f)
 
         return super.takeDamage(dmg)
+    }
+
+    fun isBeamVisible(): Boolean {
+        val currentBeam = beam ?: return false
+        return Dungeon.isPathVisible(currentBeam.subPath(0, currentBeam.dist))
     }
 
     fun deathGaze() {
