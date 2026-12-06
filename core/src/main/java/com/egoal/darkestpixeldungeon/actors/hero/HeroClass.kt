@@ -315,6 +315,9 @@ enum class HeroClass(private val title: String, vararg subclasses: HeroSubClass)
         for (p in initialPerks()) hero.heroPerk.add(p)
 
         SkillTree().identify().collect()
+        if (com.egoal.darkestpixeldungeon.DarkestPixelDungeon.debug()) {
+            com.egoal.darkestpixeldungeon.items.unclassified.DebugBranchTeleporter().identify().collect()
+        }
 
         //* testing code from here
 //        LongestSpear().identify().collect()
@@ -439,6 +442,15 @@ enum class HeroClass(private val title: String, vararg subclasses: HeroSubClass)
             ParticleTesterItem(preset.id).apply {
                 identify()
                 collect(particleBag)
+            }
+        }
+
+        val shaderBag = ShaderPlayerBag()
+        shaderBag.identify().collect()
+        for (preset in ShaderTesterItem.PRESETS) {
+            ShaderTesterItem(preset.id).apply {
+                identify()
+                collect(shaderBag)
             }
         }
 

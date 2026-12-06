@@ -42,6 +42,7 @@ import com.egoal.darkestpixeldungeon.items.bags.HatBag;
 import com.egoal.darkestpixeldungeon.items.bags.MissileBag;
 import com.egoal.darkestpixeldungeon.items.bags.PotionBandolier;
 import com.egoal.darkestpixeldungeon.items.bags.ParticlePlayerBag;
+import com.egoal.darkestpixeldungeon.items.bags.ShaderPlayerBag;
 import com.egoal.darkestpixeldungeon.items.bags.RingBag;
 import com.egoal.darkestpixeldungeon.items.bags.ScrollHolder;
 import com.egoal.darkestpixeldungeon.items.bags.SeedPouch;
@@ -236,6 +237,7 @@ public class WndBag extends WndPagedTabbed {
                 ArtifactBag.class,
                 RingBag.class,
                 ParticlePlayerBag.class,
+                ShaderPlayerBag.class,
                 SkillTree.class
         };
         for (Class<?> cls : bagOrder) {
@@ -447,6 +449,8 @@ public class WndBag extends WndPagedTabbed {
                 return new ItemSprite(ItemSpriteSheet.RING_RUBY, null);
             } else if (bag instanceof ParticlePlayerBag) {
                 return new ItemSprite(ItemSpriteSheet.DUST, null);
+            } else if (bag instanceof ShaderPlayerBag) {
+                return new ItemSprite(ItemSpriteSheet.WAND_PRISMATIC_LIGHT, null);
             } else if (bag instanceof SkillTree) {
                 return Icons.Companion.get(Icons.SKILL_TREE);
             } else {
