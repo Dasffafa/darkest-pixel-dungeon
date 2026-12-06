@@ -38,14 +38,14 @@ class Bat : Mob() {
         abilities.add(VampireAttack())
     }
 
-    override fun viewDistance(): Int = if (Statistics.Clock.state == Statistics.ClockTime.State.Day) 3 else seeDistance()
+    override fun viewDistance(): Int = if (!Statistics.Clock.state.isNight) 3 else seeDistance()
 
     override fun giveDamage(enemy: Char): Damage {
         return if (Random.Int(4) == 0)
             Damage(Random.NormalIntRange(1, 5), this, enemy).type(Damage.Type.MENTAL)
         else {
             val dmg = super.giveDamage(enemy)
-            if (Statistics.Clock.state != Statistics.ClockTime.State.Day)
+            if (Statistics.Clock.state.isNight)
                 dmg.setAdditionalDamage(Damage.Element.Shadow, dmg.value / 4)
 
             dmg

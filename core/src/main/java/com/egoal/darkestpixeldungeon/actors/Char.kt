@@ -140,7 +140,9 @@ abstract class Char : Actor() {
         if (buff(SharpVision::class.java) != null) return seeDistance()
 
         var vd = when (Statistics.Clock.state) {
-            Statistics.ClockTime.State.Day -> 6
+            Statistics.ClockTime.State.Dawn,
+            Statistics.ClockTime.State.Day,
+            Statistics.ClockTime.State.Dusk -> 6
             Statistics.ClockTime.State.Night -> 3
             Statistics.ClockTime.State.MidNight -> 2
         }

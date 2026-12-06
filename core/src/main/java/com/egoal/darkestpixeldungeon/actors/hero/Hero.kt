@@ -161,7 +161,7 @@ class Hero : Char() {
     override fun viewDistance(): Int {
         var vd = super.viewDistance()
 
-        if (Statistics.Clock.state != Statistics.ClockTime.State.Day)
+        if (Statistics.Clock.state.isNight)
             vd += heroPerk.get(NightVision::class.java)?.level ?: 0
 
         vd += belongings.helmet?.viewAmend() ?: 0

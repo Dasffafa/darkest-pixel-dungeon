@@ -137,7 +137,9 @@ object Statistics {
         val timestr: String get() = "%02d:%02d".format(hour, minute)
 
         enum class State {
-            Day, Night, MidNight
+            Dawn, Day, Dusk, Night, MidNight;
+
+            val isNight: Boolean get() = this == Night || this == MidNight
         }
 
         fun spend(minutes: Float) {
@@ -151,17 +153,19 @@ object Statistics {
         }
 
         // special time point would indicate the player
-        val special: Boolean get() = minute in 0..20 && hour in listOf(2, 7, 19, 22)
+        val special: Boolean get() = minute in 0..20 && hour in listOf(2, 5, 7, 18, 20, 22)
 
         fun updateState() {
             var newState = when {
-                hour in 7 until 19 -> State.Day
+                hour in 5 until 7 -> State.Dawn
+                hour in 7 until 18 -> State.Day
+                hour in 18 until 20 -> State.Dusk
                 hour < 2 || hour >= 22 -> State.MidNight
                 else -> State.Night
             }
 
             // night control
-            if (newState == State.Day) {
+            if (!newState.isNight) {
                 if (Dungeon.depth > 20 ||
                         (!Dungeon.isHeroNull && Dungeon.hero.buff(MoonNight::class.java) != null))
                     newState = State.Night
@@ -172,11 +176,18 @@ object Statistics {
                 state = newState
 
                 val info = when (state) {
+                    State.Dawn -> Messages.get(Hero::class.java, "clock-dawn")
                     State.Day -> Messages.get(Hero::class.java, "clock-day")
+                    State.Dusk -> Messages.get(Hero::class.java, "clock-dusk")
                     State.Night -> Messages.get(Hero::class.java, "clock-night")
                     State.MidNight -> Messages.get(Hero::class.java, "clock-midnight")
                 }
                 GLog.w(info)
+
+                if (!Dungeon.isLevelNull) {
+                    Dungeon.level.updateLightMap()
+                    com.egoal.darkestpixeldungeon.scenes.GameScene.updateFog()
+                }
             }
         }
 

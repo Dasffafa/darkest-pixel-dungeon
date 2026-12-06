@@ -12,7 +12,7 @@ class LightMap {
     private var height: Int = 0
     private var length: Int = 0
 
-    var ambient: AmbientLightProfile = AmbientLightProfile(0.32f, 0.35f, 0.42f)
+    var ambient: AmbientLightProfile = AmbientLightProfile(0.50f, 0.54f, 0.62f)
         private set
 
     private val staticSources = ArrayList<LightSource>()
@@ -133,10 +133,10 @@ class LightMap {
             }
         }
 
-        // Hero personal aura (warm dim glow normally, brighter when torch is active)
+        // Hero personal aura (clear glow nearby, brighter & wider when torch is active)
         if (heroPos in 0 until length) {
-            val heroRadius = if (heroTorchLit) max(4.5f, heroViewDist.toFloat()) else 2.4f
-            val heroIntensity = if (heroTorchLit) 0.78f else 0.36f
+            val heroRadius = if (heroTorchLit) max(4.5f, heroViewDist.toFloat()) else 3.8f
+            val heroIntensity = if (heroTorchLit) 0.82f else 0.52f
             val heroLight = LightSource(
                 cell = heroPos,
                 colorR = 1.0f,

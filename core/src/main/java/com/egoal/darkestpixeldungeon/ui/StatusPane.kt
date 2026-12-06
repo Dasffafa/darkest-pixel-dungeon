@@ -436,7 +436,9 @@ class StatusPane : Component() {
                 lastState = Clock.state
                 var left = 0
                 left = when (lastState) {
-                    Statistics.ClockTime.State.Day -> 0
+                    Statistics.ClockTime.State.Dawn,
+                    Statistics.ClockTime.State.Day,
+                    Statistics.ClockTime.State.Dusk -> 0
                     Statistics.ClockTime.State.Night -> 12
                     Statistics.ClockTime.State.MidNight -> 24
                 }

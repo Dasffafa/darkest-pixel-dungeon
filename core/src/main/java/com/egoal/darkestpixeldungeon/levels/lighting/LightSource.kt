@@ -1,5 +1,6 @@
 package com.egoal.darkestpixeldungeon.levels.lighting
 
+import com.egoal.darkestpixeldungeon.Statistics
 import com.egoal.darkestpixeldungeon.levels.Level
 
 data class AmbientLightProfile(
@@ -10,17 +11,34 @@ data class AmbientLightProfile(
     fun scaled(factor: Float): AmbientLightProfile =
         AmbientLightProfile(r * factor, g * factor, b * factor)
 
+    fun withTimeOfDay(state: Statistics.ClockTime.State): AmbientLightProfile = when (state) {
+        // Soft cool-lavender/rose morning tint
+        Statistics.ClockTime.State.Dawn -> AmbientLightProfile(r * 0.96f, g * 0.92f, b * 1.05f)
+        Statistics.ClockTime.State.Day -> this
+        // Warm golden-amber sunset tint
+        Statistics.ClockTime.State.Dusk -> AmbientLightProfile(r * 1.14f, g * 0.88f, b * 0.68f)
+        // Cool moonlight blue tint
+        Statistics.ClockTime.State.Night -> AmbientLightProfile(r * 0.72f, g * 0.80f, b * 1.04f)
+        // Deep cold indigo midnight tint
+        Statistics.ClockTime.State.MidNight -> AmbientLightProfile(r * 0.58f, g * 0.64f, b * 0.90f)
+    }
+
     companion object {
-        fun forLevel(depth: Int, feeling: Level.Feeling): AmbientLightProfile {
+        fun forLevel(
+            depth: Int,
+            feeling: Level.Feeling,
+            clockState: Statistics.ClockTime.State = Statistics.Clock.state
+        ): AmbientLightProfile {
             val base = when {
-                depth <= 0 -> AmbientLightProfile(0.65f, 0.68f, 0.72f) // village
-                depth <= 5 -> AmbientLightProfile(0.30f, 0.38f, 0.46f) // sewers: damp cool cyan-blue
-                depth <= 10 -> AmbientLightProfile(0.28f, 0.30f, 0.38f) // prison: cold slate blue
-                depth <= 15 -> AmbientLightProfile(0.36f, 0.29f, 0.24f) // caves: warm earthy brown
-                depth <= 20 -> AmbientLightProfile(0.35f, 0.32f, 0.28f) // city: muted bronze
-                else -> AmbientLightProfile(0.36f, 0.22f, 0.28f)        // halls: dim crimson-violet
+                depth <= 0 -> AmbientLightProfile(0.86f, 0.88f, 0.92f) // village
+                depth <= 5 -> AmbientLightProfile(0.48f, 0.58f, 0.68f) // sewers: damp cool cyan-blue
+                depth <= 10 -> AmbientLightProfile(0.46f, 0.49f, 0.58f) // prison: cold slate blue
+                depth <= 15 -> AmbientLightProfile(0.58f, 0.48f, 0.40f) // caves: warm earthy brown
+                depth <= 20 -> AmbientLightProfile(0.56f, 0.52f, 0.46f) // city: muted bronze
+                else -> AmbientLightProfile(0.56f, 0.38f, 0.46f)        // halls: dim crimson-violet
             }
-            return if (feeling == Level.Feeling.DARK) base.scaled(0.55f) else base
+            val timed = base.withTimeOfDay(clockState)
+            return if (feeling == Level.Feeling.DARK) timed.scaled(0.50f) else timed
         }
     }
 }

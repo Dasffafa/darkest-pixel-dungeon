@@ -33,7 +33,7 @@ class Shadowmoon : Special() {
         usesTargeting = true
     }
 
-    private val isNight get() = Statistics.Clock.state != Statistics.ClockTime.State.Day
+    private val isNight get() = Statistics.Clock.state.isNight
 
     fun evasionProb(): Float = if (isNight) 0.1f else 0f
 
