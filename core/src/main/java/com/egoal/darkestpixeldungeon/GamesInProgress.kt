@@ -22,6 +22,7 @@ package com.egoal.darkestpixeldungeon
 
 import com.egoal.darkestpixeldungeon.actors.hero.HeroClass
 import com.egoal.darkestpixeldungeon.actors.hero.HeroSubClass
+import com.egoal.darkestpixeldungeon.levels.branches.Branches
 import java.io.IOException
 import java.util.*
 
@@ -31,14 +32,16 @@ object GamesInProgress {
     private val progresses = arrayOfNulls<Info?>(MAX_SLOT)
 
     private fun gameFile(slot: Int) = "slot$slot.dat"
-    private fun depthFile(slot: Int, depth: Int) = "slot$slot-depth$depth.dat"
+    private fun depthFile(slot: Int, depth: Int, branchId: String = Branches.MAIN): String =
+        if (branchId == Branches.MAIN) "slot$slot-depth$depth.dat"
+        else "slot$slot-branch_${branchId}_depth$depth.dat"
     private fun backupGameFile(slot: Int) = "backup_slot$slot.dat"
     private fun backupDepthFile(slot: Int) = "backup_level_slot$slot.dat"
 
     // current
     var curSlot: Int = 0
     val curGameFile get() = gameFile(curSlot)
-    fun curDepthFile(depth: Int) = depthFile(curSlot, depth)
+    fun curDepthFile(depth: Int, branchId: String = Dungeon.branchId) = depthFile(curSlot, depth, branchId)
     val curBackupGameFile get() = backupGameFile(curSlot)
     val curBackupDepthFile get() = backupDepthFile(curSlot)
 
@@ -83,6 +86,12 @@ object GamesInProgress {
             var depth = 0
             while (com.watabou.utils.FileUtils.deleteFile(depthFile(slot, depth))) {
                 depth++
+            }
+            for (branch in Branches.all()) {
+                if (branch.id == Branches.MAIN) continue
+                for (d in branch.minDepth..branch.maxDepth) {
+                    com.watabou.utils.FileUtils.deleteFile(depthFile(slot, d, branch.id))
+                }
             }
         }
 

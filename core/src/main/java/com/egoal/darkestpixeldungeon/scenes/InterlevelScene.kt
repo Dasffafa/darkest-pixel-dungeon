@@ -24,6 +24,7 @@ import com.egoal.darkestpixeldungeon.*
 import com.egoal.darkestpixeldungeon.actors.Actor
 import com.egoal.darkestpixeldungeon.items.artifacts.HomurasShield
 import com.egoal.darkestpixeldungeon.levels.Level
+import com.egoal.darkestpixeldungeon.levels.branches.Branches
 import com.egoal.darkestpixeldungeon.messages.M
 import com.egoal.darkestpixeldungeon.messages.Messages
 import com.egoal.darkestpixeldungeon.ui.GameLog
@@ -40,7 +41,7 @@ import java.io.IOException
 
 class InterlevelScene : PixelScene() {
     enum class Mode {
-        DESCEND, ASCEND, CONTINUE, RESURRECT, RETURN, FALL, RESET, NONE, REFLUX, BACK_TO_PAST
+        DESCEND, ASCEND, CONTINUE, RESURRECT, RETURN, FALL, RESET, NONE, REFLUX, BACK_TO_PAST, BRANCH
     }
 
     private enum class Phase {
@@ -82,6 +83,7 @@ class InterlevelScene : PixelScene() {
                         Mode.FALL -> fall()
                         Mode.RESET -> reset()
                         Mode.BACK_TO_PAST -> backToPast()
+                        Mode.BRANCH -> travelToBranch()
                         Mode.NONE -> {
                         }
                     }
@@ -289,6 +291,33 @@ class InterlevelScene : PixelScene() {
 
     private fun backToPast() {}
 
+    @Throws(IOException::class)
+    private fun travelToBranch() {
+        Actor.fixTime()
+        if (!Dungeon.isHeroNull) {
+            Dungeon.hero.holdFollowers(Dungeon.level)
+            Dungeon.saveAll(true)
+        }
+
+        val destBranch = targetBranchId
+        val destDepth = targetDepth
+        val level: Level = if (Dungeon.levelHasBeenGenerated(destDepth, destBranch)) {
+            Dungeon.branchId = destBranch
+            Dungeon.depth = destDepth
+            try {
+                Dungeon.loadLevel()
+            } catch (e: IOException) {
+                Dungeon.newLevel(destBranch, destDepth)
+            }
+        } else {
+            Dungeon.newLevel(destBranch, destDepth)
+        }
+
+        val spawn = if (targetPos in 0 until level.length()) targetPos else level.entrance
+        targetPos = -1
+        Dungeon.switchLevel(level, spawn)
+    }
+
     override fun onBackPressed() {
         //Do nothing
     }
@@ -300,6 +329,10 @@ class InterlevelScene : PixelScene() {
 
         var returnDepth: Int = 0
         var returnPos: Int = 0
+
+        var targetBranchId: String = Branches.MAIN
+        var targetDepth: Int = 1
+        var targetPos: Int = -1
 
         var noStory = false
 

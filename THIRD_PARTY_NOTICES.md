@@ -27,3 +27,13 @@ their own licenses.
 
 The bundled file is the unmodified upstream font. The full character set is
 included so that player-entered text is not limited to a glyph subset.
+
+## Tilesets
+
+### Cave Classic
+
+- Files: `core/src/main/assets/levels/cave_classic.png`, `core/src/main/assets/levels/tiles_ironfire.png`
+- Author: SciGho
+- Source: <https://ninjikin.itch.io/cave-classic>
+- License: Creative Commons Attribution 4.0 International (CC BY 4.0) (<https://creativecommons.org/licenses/by/4.0/>)
+- Changes: `tiles_ironfire.png` is adapted and repacked into the 16x16 dungeon tileset grid from `cave_classic.png`.

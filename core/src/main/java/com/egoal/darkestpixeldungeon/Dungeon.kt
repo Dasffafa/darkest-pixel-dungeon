@@ -38,7 +38,9 @@ import com.egoal.darkestpixeldungeon.items.unclassified.Ankh
 import com.egoal.darkestpixeldungeon.items.Generator
 import com.egoal.darkestpixeldungeon.items.scrolls.Scroll
 import com.egoal.darkestpixeldungeon.levels.*
+import com.egoal.darkestpixeldungeon.levels.branches.Branches
 import com.egoal.darkestpixeldungeon.levels.PrisonBossLevel
+import com.egoal.darkestpixeldungeon.mechanics.Ballistica
 import com.egoal.darkestpixeldungeon.messages.Messages
 import com.egoal.darkestpixeldungeon.scenes.GameScene
 import com.egoal.darkestpixeldungeon.scenes.HeroCreateScene
@@ -69,6 +71,11 @@ object Dungeon {
     var quickslot = QuickSlot()
 
     var depth: Int = 0
+    var branchId: String = Branches.MAIN
+    val generatedLevels = HashSet<String>()
+    var returnBranchId: String = Branches.MAIN
+    var returnDepth: Int = 0
+    var returnPos: Int = 0
     var gold: Int = 0
     var torch: Float = 0f
 
@@ -128,6 +135,11 @@ object Dungeon {
     private val HERO = "hero"
     private val GOLD = "gold"
     private val DEPTH = "depth"
+    private val BRANCH_ID = "branch_id"
+    private val GENERATED_LEVELS = "generated_levels"
+    private val RETURN_BRANCH_ID = "return_branch_id"
+    private val RETURN_DEPTH = "return_depth"
+    private val RETURN_POS = "return_pos"
     private val TORCH = "torch"
     private val DROPPED = "dropped%d"
     private val LEVEL = "level"
@@ -215,6 +227,11 @@ object Dungeon {
         QuickSlotButton.reset()
 
         depth = initialDepth_
+        branchId = Branches.MAIN
+        generatedLevels.clear()
+        returnBranchId = Branches.MAIN
+        returnDepth = 0
+        returnPos = 0
         gold = 0
         torch = 0f
 
@@ -252,38 +269,56 @@ object Dungeon {
 
     fun IsChallenged(): Boolean = ::hero.isInitialized && hero.challenges.isNotEmpty()
 
+    fun levelKey(branchId: String = Dungeon.branchId, depth: Int = Dungeon.depth): String =
+        "${branchId}_$depth"
+
+    fun levelHasBeenGenerated(depth: Int, branchId: String = Dungeon.branchId): Boolean {
+        if (generatedLevels.contains(levelKey(branchId, depth))) return true
+        // Backward compatibility for main-branch saves created before generatedLevels existed
+        return branchId == Branches.MAIN && depth in 0..Statistics.DeepestFloor &&
+            com.watabou.utils.FileUtils.fileExists(GamesInProgress.curDepthFile(depth, branchId))
+    }
+
     fun newLevel(): Level {
         nullLevel()
 
         Actor.clear()
 
         depth++
-        if (depth > Statistics.DeepestFloor) {
+        if (branchId == Branches.MAIN && depth > Statistics.DeepestFloor) {
             Statistics.DeepestFloor = depth
 
             Statistics.CompletedWithNoKilling = depth > 1 && Statistics.QualifiedForNoKilling
         }
 
-        val level: Level
-        when (depth) {
-            0 -> level = VillageLevel()
-            1, 2, 3, 4 -> level = SewerLevel()
-            5 -> level = SewerBossLevel()
-            6, 7, 8, 9 -> level = PrisonLevel()
-            10 -> level = PrisonBossLevel()
-            11, 12, 13, 14 -> level = CavesLevel()
-            15 -> level = CavesBossLevel()
-            16, 17, 18, 19 -> level = CityLevel()
-            20 -> level = CityBossLevel()
-            21 -> level = LastShopLevel()
-            22, 23, 24 -> level = HallsLevel()
-            25 -> level = HallsBossLevel()
-            26 -> level = LastLevel()
-            else -> {
-                level = DeadEndLevel()
-                Statistics.DeepestFloor -= 1
-            }
+        val branch = Branches.get(branchId)
+        val level = branch?.createLevel(depth) ?: DeadEndLevel().also {
+            if (branchId == Branches.MAIN) Statistics.DeepestFloor -= 1
         }
+
+        generatedLevels.add(levelKey(branchId, depth))
+
+        visible = BooleanArray(level.length())
+        level.create()
+
+        Statistics.QualifiedForNoKilling = !bossLevel()
+
+        return level
+    }
+
+    fun newLevel(targetBranchId: String, targetDepth: Int): Level {
+        nullLevel()
+
+        Actor.clear()
+
+        branchId = targetBranchId
+        depth = targetDepth
+        if (branchId == Branches.MAIN && depth > Statistics.DeepestFloor) {
+            Statistics.DeepestFloor = depth
+        }
+
+        val level = Branches.get(branchId)?.createLevel(depth) ?: DeadEndLevel()
+        generatedLevels.add(levelKey(branchId, depth))
 
         visible = BooleanArray(level.length())
         level.create()
@@ -301,12 +336,14 @@ object Dungeon {
         switchLevel(level, level.entrance)
     }
 
-    fun shopOnLevel(): Boolean = depth in listOf(6, 11, 16)
+    fun shopOnLevel(): Boolean = branchId == Branches.MAIN && depth in listOf(6, 11, 16)
 
-    fun bossLevel(depth: Int = Dungeon.depth): Boolean = depth in listOf(5, 10, 15, 20, 25)
+    fun bossLevel(depth: Int = Dungeon.depth, branchId: String = Dungeon.branchId): Boolean =
+        Branches.get(branchId)?.bossDepths?.contains(depth) == true
 
-    fun isBossAlive(depth: Int = Dungeon.depth): Boolean =
-        bossLevel(depth) && (depth != Dungeon.depth || !::level.isInitialized || !level.bossDefeated)
+    fun isBossAlive(depth: Int = Dungeon.depth, branchId: String = Dungeon.branchId): Boolean =
+        bossLevel(depth, branchId) &&
+            (branchId != Dungeon.branchId || depth != Dungeon.depth || !::level.isInitialized || !level.bossDefeated)
 
     fun switchLevel(level: Level, spawnPos: Int) {
         Dungeon.level = level
@@ -483,6 +520,11 @@ object Dungeon {
             bundle.put(HERO, hero)
             bundle.put(GOLD, gold)
             bundle.put(DEPTH, depth)
+            bundle.put(BRANCH_ID, branchId)
+            bundle.put(GENERATED_LEVELS, generatedLevels.toTypedArray())
+            bundle.put(RETURN_BRANCH_ID, returnBranchId)
+            bundle.put(RETURN_DEPTH, returnDepth)
+            bundle.put(RETURN_POS, returnPos)
             bundle.put(TORCH, torch)
 
             for (d in droppedItems.keyArray()) {
@@ -641,6 +683,12 @@ object Dungeon {
 
         gold = bundle.getInt(GOLD)
         depth = bundle.getInt(DEPTH)
+        branchId = bundle.getString(BRANCH_ID).takeIf { it.isNotEmpty() } ?: Branches.MAIN
+        generatedLevels.clear()
+        bundle.getStringArray(GENERATED_LEVELS)?.let { generatedLevels.addAll(it) }
+        returnBranchId = bundle.getString(RETURN_BRANCH_ID).takeIf { it.isNotEmpty() } ?: Branches.MAIN
+        returnDepth = bundle.getInt(RETURN_DEPTH)
+        returnPos = bundle.getInt(RETURN_POS)
         torch = bundle.getFloat(TORCH)
 
         Statistics.restoreFromBundle(bundle)
@@ -714,6 +762,14 @@ object Dungeon {
         if (IsChallenged()) Badges.validateChampion()
 
         Rankings.Submit(true, cause)
+    }
+
+    fun isPathVisible(path: List<Int>): Boolean = path.any { it in visible.indices && visible[it] }
+
+    fun isBallisticaVisible(from: Int, to: Int, params: Int = Ballistica.MAGIC_BOLT): Boolean {
+        if (isLevelNull) return false
+        val ballistica = Ballistica(from, to, params)
+        return isPathVisible(ballistica.subPath(0, ballistica.dist))
     }
 
     fun observe() {

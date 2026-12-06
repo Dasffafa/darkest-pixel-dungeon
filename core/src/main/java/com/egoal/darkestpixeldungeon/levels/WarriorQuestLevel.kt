@@ -20,8 +20,8 @@ class WarriorQuestLevel : Level() {
     }
 
     override fun setupSize() {
-        width = 20
-        height = 15
+        width = 25
+        height = 43
         length = width * height
     }
 
@@ -35,8 +35,8 @@ class WarriorQuestLevel : Level() {
     override fun build(iterations: Int): Boolean {
         loadedMap = TiledMapLoader.loadInto(this, MAP_FILE)
 
-        if (entrance <= 0) entrance = xy2cell(9, 13)
-        if (exit <= 0) exit = xy2cell(9, 3)
+        if (entrance <= 0) entrance = xy2cell(12, 40)
+        if (exit <= 0) exit = xy2cell(12, 41)
 
         return true
     }
@@ -64,8 +64,8 @@ class WarriorQuestLevel : Level() {
         }
 
         val tunnelSpots = listOf(
-            xy2cell(7, 7),
-            xy2cell(12, 7)
+            xy2cell(11, 19),
+            xy2cell(14, 20)
         )
         for ((idx, pos) in tunnelSpots.withIndex()) {
             if (Actor.findChar(pos) != null) continue
@@ -125,6 +125,6 @@ class WarriorQuestLevel : Level() {
         private const val MAP_FILE = "data/warrior_quest.tmx"
         private const val ENTERED_ARENA = "entered_arena"
 
-        val ARENA_BOUNDS = Rect(4, 4, 15, 13)
+        val ARENA_BOUNDS = Rect(3, 3, 21, 16)
     }
 }
