@@ -1,0 +1,96 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>铁火长眠 IV · 余烬</title>
+<style>
+body{background:#161619;color:#ebdfc9;font:16px/1.65 serif;margin:6vh auto;width:min(92%,610px)}h1{letter-spacing:.18em;margin:.3em 0}small{color:#d6a57a}button{font:inherit;background:#282428;color:inherit;border:1px solid #796355;padding:10px;cursor:pointer}button:disabled{opacity:.38;cursor:default}button:enabled:hover,button[aria-pressed=true]{background:#50362a;border-color:#edb688}section{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}#exit,progress{width:100%}progress{height:6px;accent-color:#d6a57a}#msg{min-height:2em}body.snow{background:#16222f}#compare{grid-template-columns:repeat(2,1fr)}#time{float:right;font:14px monospace;color:#e1b692}hr{border:0;border-top:1px solid #463b37;margin:22px 0}
+</style>
+<small>IRONFIRE IV　/　112.5 BPM　·　24 小节</small><h1>铁火长眠</h1>
+<span id="time">0.0 / 51.2 s</span><small>矿坑 · 余烬</small><progress max="51.2" value="0"></progress>
+<p id="msg">开战后点击名字击倒敌人，或直接选择下方的对照组合。</p>
+<section><button id="start">开战 / 重来</button><button id="stop" disabled>停止试听</button></section>
+<div id="revision" hidden><small>术士伴奏 · 原位切换</small><section><button id="new" aria-pressed="true">IV-B · 连奏</button><button id="old" aria-pressed="false">IV · 短音</button></section></div>
+<section id="foes"><button disabled>布兰 · 重鼓</button><button disabled>莉亚 · 竖琴</button><button disabled>科尔 · 独奏小提琴</button><button disabled>死灵术士 · 钢琴与贝斯</button></section>
+<button disabled id="exit">走出矿坑</button><hr>
+<small>对照试听　/　选择组合即进入对照模式，同步切换，点击开战重置战斗。</small>
+<section id="compare"><button data-mask="7">全员</button><button data-mask="0">仅术士</button><button data-mask="6">缺布兰</button><button data-mask="5">缺莉亚</button><button data-mask="3">缺科尔</button><button data-mask="1">布兰与术士</button><button data-mask="2">莉亚与术士</button><button data-mask="4">科尔与术士</button></section>
+<script>
+const audio=[/*AUDIO_DATA*/];
+if(!audio.length) location.replace('ironfire4.html');
+const get=id=>document.getElementById(id),foes=[...get('foes').children],presets=[...get('compare').children];
+const bar=document.querySelector('progress');
+let ctx,buffers,voices=[],gains=[],mode='idle',epoch=0;
+const variant=/*VARIANT*/3;
+const variants=audio.length===7?[1,2]:audio.length===6?[variant]:[];
+let old=false,blend=[];
+function setRevision(){
+ blend.forEach(([gain,legacy])=>gain.gain.setTargetAtTime(Number(old===legacy),ctx.currentTime,.005));
+}
+if(variants.length){
+ get('revision').hidden=false;
+ document.title='铁火长眠 IV-B · 余烬';
+ for(const name of ['old','new']) get(name).onclick=()=>{
+  old=name==='old';
+  get('old').setAttribute('aria-pressed',old);get('new').setAttribute('aria-pressed',!old);
+  setRevision();
+ };
+}
+function play(index,time,offset=0){
+
+ const source=ctx.createBufferSource(),gain=ctx.createGain();
+ source.buffer=buffers[index];source.loop=true;
+ if(index>=5){
+  source.connect(gain).connect(gains[variants[index-5]]);blend.push([gain,true]);
+ }else{
+  gains[index]=gain;
+  const output=ctx.createGain();output.gain.value=index===4?1:/*MASTER*/1;
+  gain.connect(output).connect(ctx.destination);
+  if(variants.includes(index)){
+   const mix=ctx.createGain();blend.push([mix,false]);source.connect(mix).connect(gain);
+  }else source.connect(gain);
+ }
+ source.start(time,offset);return source;
+}
+function silence(text){
+ voices.forEach(v=>v?.stop());voices=[];gains=[];blend=[];mode='idle';
+ foes.forEach(b=>b.disabled=true);presets.forEach(b=>b.removeAttribute('aria-pressed'));
+ get('stop').disabled=get('exit').disabled=true;get('msg').textContent=text;document.body.className='';
+}
+function compare(mask){
+ mode='compare';foes.forEach(b=>b.disabled=true);
+ const audible=mask===-1 ? 0b0110 : mask|0b1000;
+ gains.forEach((g,i)=>g.gain.setValueAtTime(audible&(1<<i)?1:0,ctx.currentTime));
+ presets.forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.mask)===mask));
+ get('msg').textContent='对照 · '+presets.find(b=>Number(b.dataset.mask)===mask).textContent;
+}
+async function start(mask){
+ if(mask!==undefined&&(mode==='compare'||mode==='battle'&&voices.every(Boolean)))return compare(mask);
+ const offset=mode==='battle'&&mask!==undefined?Math.max(0,ctx.currentTime-epoch)%buffers[0].duration:0;
+ silence('正在准备四个声部……');get('start').disabled=true;presets.forEach(b=>b.disabled=true);
+ try{
+  ctx??=new AudioContext({sampleRate:44100});await ctx.resume();
+  buffers??=await Promise.all(audio.map(s=>ctx.decodeAudioData(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer)));
+  epoch=ctx.currentTime+.04-offset;mode='battle';
+  voices=foes.map((b,i)=>{b.disabled=false;return play(i,epoch+offset,offset)});
+  variants.forEach((_,i)=>voices.push(play(5+i,epoch+offset,offset)));
+  blend.forEach(([gain,legacy])=>gain.gain.value=Number(old===legacy));
+  get('stop').disabled=false;get('msg').textContent='铁门落下。';
+  if(mask!==undefined)compare(mask);
+ }catch(e){silence('载入失败：'+e)}finally{get('start').disabled=false;presets.forEach(b=>b.disabled=false)}
+}
+get('start').onclick=()=>start();presets.forEach(b=>b.onclick=()=>start(Number(b.dataset.mask)));
+foes.forEach((b,i)=>b.onclick=()=>{
+ if(i===3){silence('矿厅重归寂静。');get('exit').disabled=false;return}
+ if(variants.includes(i)){
+  const other=4+variants.indexOf(i);voices[other].stop();voices[other]=null;
+ }
+ voices[i].stop();voices[i]=null;b.disabled=true;
+ get('msg').textContent=['盾声止了。','竖琴断了弦。','再也听不见弓弦声了。'][i];
+});
+get('exit').onclick=()=>{
+ get('exit').disabled=true;get('stop').disabled=false;mode='snow';voices=[play(4,ctx.currentTime)];
+ document.body.className='snow';get('msg').textContent='莉亚……　　Snow Is Falling';
+};
+get('stop').onclick=()=>silence('试听已停止。');
+setInterval(()=>{
+ const t=mode==='battle'||mode==='compare'?Math.max(0,ctx.currentTime-epoch)%buffers[0].duration:0;
+ bar.value=t;get('time').textContent=t.toFixed(1)+' / 51.2 s';
+},100);
+</script></html>

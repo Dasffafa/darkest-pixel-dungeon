@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>莉亚 · 连唱实验</title>
+<style>body{margin:6vh auto;padding:0 5%;max-width:610px;background:#101820;color:#e0eeed;font:16px/1.6 sans-serif}small,a{color:#e1be86}audio{width:100%;margin:15px 0}button{background:#182835;border:1px solid #385060;color:inherit;border-radius:6px;padding:10px 16px;margin:4px 0;cursor:pointer;text-align:left;font:inherit}button[data-key]{display:block;width:100%}button[aria-pressed=true],button:hover{background:#234447;border-color:#90d2c1}p{color:#b1c6ce}</style>
+<small>铁火长眠　/　RYA　02</small><h1>冰下的歌声 · 连唱</h1>
+<p>点击版本开始试听，切换时沿用当前进度。</p>
+<audio src="rya_duet.ogg" controls></audio>
+<div><button data-at="1.25">听换音 1.25s</button> <button data-at="2.5">听长音 2.5s</button> <button data-at="9.2">听大跳 9.2s</button> <button data-at="0">从头听</button></div>
+<p>主唱对照</p>
+<button data-key="ooh">旧版　逐音触发</button>
+<button data-key="legato">01　连唱 · 只听音高衔接</button>
+<button data-key="breath">02　连唱 · 气息、颤音与音色变化</button>
+<p>和声与合奏</p>
+<button data-key="echo">03　主唱与远处的和声</button>
+<button data-key="duet" aria-pressed="true">04　莉亚 · 竖琴与人声</button>
+<button data-key="rya">旧版　竖琴与人声</button>
+<p><a href="rya_legato.mid">演唱 MIDI</a>　<a href="rya.mid">原始音符 MIDI</a></p>
+<script>
+const player = document.querySelector('audio');
+const versions = document.querySelectorAll('[data-key]');
+for (const button of versions) button.onclick = () => {
+    const position = player.ended ? 0 : player.currentTime;
+    for (const other of versions) other.setAttribute('aria-pressed', String(other === button));
+    player.src = `rya_${button.dataset.key}.ogg`;
+    player.currentTime = position;
+    player.play();
+};
+for (const button of document.querySelectorAll('[data-at]')) button.onclick = () => {
+    player.currentTime = Number(button.dataset.at);
+    player.play();
+};
+</script></html>

@@ -1,0 +1,39 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>铁火长眠 · 四声部试听</title>
+<style>body{background:#151518;color:#ebdfc9;font:17px/1.7 serif;margin:9vh auto;width:min(92%,580px)}h1{letter-spacing:.18em}small{color:#ba9170}button{font:inherit;background:#282428;color:inherit;border:1px solid #796355;padding:12px;margin:5px 0;cursor:pointer}button:disabled{opacity:.36;cursor:auto}section{display:grid;grid-template-columns:1fr 1fr;gap:8px}#exit{width:100%;color:#c5ddee}#msg{min-height:3em}body.snow{background:#16222f}body.snow small{color:#accce6}</style>
+<small>IRONFIRE · NO QUARTER / 160 BPM</small><h1>铁火长眠</h1>
+<p id="msg">点击开战，再按任意顺序击倒敌人。</p>
+<section><button id="start">开战 / 重来</button><button id="stop" disabled>停止试听</button></section><hr>
+<section id="foes"><button disabled>布兰 · 塔盾</button><button disabled>莉亚 · 竖琴</button><button disabled>科尔 · 猎弓</button><button disabled>死灵术士 · 祭坛</button></section>
+<button disabled id="exit">走出矿坑</button>
+<script>
+const audio=[/*AUDIO_DATA*/], get=id=>document.getElementById(id), foes=[...get('foes').children];
+if(!audio.length) location.replace('ironfire.html');
+let ctx,buffers,voices=[];
+function play(i,time){
+ const voice=ctx.createBufferSource();voice.buffer=buffers[i];voice.loop=true;
+ voice.connect(ctx.destination);voice.start(time);return voice;
+}
+function silence(text){
+ voices.forEach(v=>v?.stop());voices=[];foes.forEach(b=>b.disabled=true);
+ get('exit').disabled=true;get('stop').disabled=true;get('msg').textContent=text;document.body.className='';
+}
+get('start').onclick=async()=>{
+ silence('正在准备四个声部……');get('start').disabled=true;
+ try{
+  ctx??=new AudioContext({sampleRate:44100});await ctx.resume();
+  buffers??=await Promise.all(audio.map(s=>ctx.decodeAudioData(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer)));
+  const time=ctx.currentTime+.08;voices=foes.map((b,i)=>{b.disabled=false;return play(i,time)});
+  get('msg').textContent='铁门落下。四个声部同时响起。';get('stop').disabled=false;
+ }catch(e){silence('音频载入失败，请使用支持 Ogg Vorbis 的浏览器。'+e)}finally{get('start').disabled=false}
+};
+foes.forEach((b,i)=>b.onclick=()=>{
+ if(i===3){silence('死灵咒缚消散。矿厅重归寂静。');get('exit').disabled=false;return}
+ voices[i].stop();voices[i]=null;b.disabled=true;
+ get('msg').textContent=['盾声止了。','竖琴断了弦。','再也听不见弓弦声了。'][i];
+});
+get('exit').onclick=()=>{
+ get('exit').disabled=true;get('stop').disabled=false;voices=[play(4,ctx.currentTime)];
+ document.body.className='snow';get('msg').textContent='莉亚……　　Snow Is Falling';
+};
+get('stop').onclick=()=>silence('试听已停止。');
+</script></html>
